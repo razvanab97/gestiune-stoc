@@ -675,6 +675,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:457,date:'02.12.2026',text:'📦 Verificarea de stoc: fiecare răspuns („Da, N buc.” / „Nu”) rămâne acum în istoricul din Admin, nu doar ultimul. Când răspunsul pune stocul pe 0, mișcarea e marcată „stoc 0”, ca Admin s-o vadă diferit în notificări.'},
   {n:456,date:'02.12.2026',text:'🔍 Căutarea după AWB găsește comanda și după codul din numele fișierului etichetei. La FAN, eticheta are codul complet al coletului (de ex. 7000188833090001B8123), iar comanda avea salvat doar AWB-ul de bază, așa că ultimele cifre de pe etichetă („8123”) nu găseau nimic. Verificat pe toate cele 64 de AWB-uri de azi (76 de fișiere, 12 dubluri): toate se găsesc după codul întreg și după ultimele 4 cifre.'},
   {n:455,date:'02.12.2026',text:'🧮 Produse → „Toate”: acum vezi toate produsele din comenzile de azi cu NUMĂRUL DE BUCĂȚI (cifra mare = câte bucăți s-au cerut azi), ordonate de la cele mai multe bucăți la cele mai puține (la egalitate, alfabetic). Dedesubt: câte mai trebuie sau „✓ toate gata”. Sus pe listă: totalul de bucăți și de produse. „Mai trebuie” rămâne ca înainte (câte mai trebuie împachetate, scade la fiecare împachetare); „Gata” e ordonat tot după bucăți.'},
   {n:454,date:'02.12.2026',text:'🧮 Pagină nouă „Produse” (după Căutare): centralizatorul produselor din comenzile de azi din Staff — la fel ca rândul cu curierii, dar pe produse. Pe fiecare produs, cifra mare = câte MAI TREBUIE împachetate: scade cu fiecare comandă împachetată (−1, −2, −3…), dedesubt „din N” și câte sunt gata; când e gata tot, apare ✓. Sus: bucăți care mai trebuie, bucăți gata, produse rămase. Filtre „Mai trebuie / Gata / Toate”; apeși pe un produs și vezi comenzile lui (apeși pe o comandă și te duce la ea). Pagina se actualizează singură cât timp e deschisă (când Admin trimite ceva nou și o dată pe minut). Comenzile din „În așteptare” nu sunt numărate, apar doar ca total jos.'},
@@ -2592,7 +2593,7 @@ async function staffSetStock(p,target,sursa){
     const body=delta>0?{bought:Number(fresh.bought||0)+delta}:{sold:Number(fresh.sold||0)-delta};
     const saved=await sb('PATCH',`produse?id=eq.${p.id}`,body);
     Object.assign(p,saved[0]||body);
-    const movement={tip:delta>0?'in':'out',product_id:p.id,product_name:fresh.name||p.name||'',qty:Math.abs(delta),sursa};
+    const movement={tip:delta>0?'in':'out',product_id:p.id,product_name:fresh.name||p.name||'',qty:Math.abs(delta),sursa:target===0?sursa+' · stoc 0':sursa};   // „· stoc 0” → rând roșu distinct în notificările Admin (#457)
     await sb('POST','activitate_stoc',movement).catch(e=>console.warn('activitate_stoc:',e));
     await sb('POST','comenzi_stoc',{source:sursa,total_items:1,total_qty:Math.abs(delta),total_value:Math.round(Math.abs(delta)*Number(fresh.price_buy_ttc||0)*100)/100,updated_count:1,created_count:0,skipped_count:0,details:[{status:'actualizat',productId:p.id,sku:p.sku||'',name:fresh.name||p.name||'',qty:delta,stockBefore:before,stockAfter:target,staff:staffName||''}]}).catch(e=>console.warn('comenzi_stoc:',e));
     logActivity(sursa==='Raport stoc Staff'?'raport_stoc_actualizat':'verificare_stoc_actualizat',null,{productId:p.id,stockBefore:before,stockAfter:target,delta,staff:staffName||''});
@@ -2623,8 +2624,8 @@ async function saveStaffStock(){
    Răspunsul scrie stocul (staffSetStock) și scoate produsul din `ask`. „Mai târziu” amână 3 ore, doar pe tableta asta; o întrebare NOUĂ de la Admin
    anulează amânarea. */
 const STOCKQ_KEY='staff_stock_check',STOCKQ_SNOOZE_KEY='sm6_staff_stockq_snooze',STOCKQ_SNOOZE_MS=3*3600000,STOCKQ_TTL_MS=30*86400000;
-let STOCKQ={ask:{},p:{}},stockqBusy=false,stockqStep='ask',stockqId=null;
-function stockqParse(v){let c={};try{c=(typeof v==='string'?JSON.parse(v):v)||{};}catch(e){}return{ask:c.ask&&typeof c.ask==='object'?c.ask:{},p:c.p&&typeof c.p==='object'?c.p:{}};}
+let STOCKQ={ask:{},p:{},log:[]},stockqBusy=false,stockqStep='ask',stockqId=null;
+function stockqParse(v){let c={};try{c=(typeof v==='string'?JSON.parse(v):v)||{};}catch(e){}return{ask:c.ask&&typeof c.ask==='object'?c.ask:{},p:c.p&&typeof c.p==='object'?c.p:{},log:Array.isArray(c.log)?c.log:[]};}
 // Comenzile neîmpachetate din coadă care conțin produsul — bucățile lor sunt încă pe raft, dar ERP le-a scăzut deja.
 function stockqReservedFor(orders,pid){
   const out=[];
@@ -2649,8 +2650,11 @@ async function loadStockCheck(){
 async function saveStockCheck(id,q,before,name){
   const rows=await sb('GET',`setari_app?key=eq.${STOCKQ_KEY}&select=value`);
   const cur=stockqParse(rows?.[0]?.value);
-  delete cur.ask[id];
-  cur.p[id]={q,before,at:new Date().toISOString(),by:staffName||'',name:name||'',asked:true};
+  const askedAt=cur.ask[id]&&cur.ask[id].at||null;delete cur.ask[id];
+  const at=new Date().toISOString();
+  cur.p[id]={q,before,at,by:staffName||'',name:name||'',asked:true};
+  // Istoric păstrat (#457): Admin arată toate răspunsurile în „📨 Staff → Istoric”, nu doar ultimul per produs.
+  cur.log.push({id:String(id),q,before,at,by:staffName||'',name:name||'',askedAt});if(cur.log.length>300)cur.log=cur.log.slice(-300);
   const lim=Date.now()-STOCKQ_TTL_MS;Object.keys(cur.p).forEach(k=>{if(!(Date.parse(cur.p[k]&&cur.p[k].at)>=lim))delete cur.p[k];});
   const val=JSON.stringify(cur);
   const upd=await sb('PATCH',`setari_app?key=eq.${STOCKQ_KEY}`,{value:val});

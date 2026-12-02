@@ -8,12 +8,12 @@ const grabConst=n=>{const i=src.indexOf('const '+n+'=');if(i<0)throw new Error('
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 
 const fns=['platformLabel','stockqReservedFor','staffStockQty','staffSetStock','stockqParse','stockqBusyProductIds','stockqCandidates','loadStockCheck','saveStockCheck','stockqSnoozed','stockqList','stockqClose','maybeShowStockQ','pollStockQ','renderStockQ','stockqAnswerOther','stockqAnswer','stockqLater','findProdus'];
-const code=grabConst('STOCKQ_KEY')+'let STOCKQ={ask:{},p:{}},stockqBusy=false,stockqStep="ask",stockqId=null;\n'+fns.map(grabFn).join('\n')+
+const code=grabConst('STOCKQ_KEY')+'let STOCKQ={ask:{},p:{},log:[]},stockqBusy=false,stockqStep="ask",stockqId=null;\n'+fns.map(grabFn).join('\n')+
   ';return{stockqBusyProductIds,stockqCandidates,maybeShowStockQ,pollStockQ,renderStockQ,stockqAnswer,stockqAnswerOther,stockqLater,get stockqStep(){return stockqStep},set stockqStep(v){stockqStep=v},get stockqId(){return stockqId}}';
 // partea din Admin (index.html)
 const isrc=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const igrab=n=>{let i=isrc.indexOf('async function '+n+'(');if(i<0)i=isrc.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește în index '+n);let d=0,j=isrc.indexOf('{',isrc.indexOf(')',i));for(let k=j;k<isrc.length;k++){if(isrc[k]==='{')d++;else if(isrc[k]==='}'){d--;if(d===0)return isrc.slice(i,k+1);}}};
-const acode="const SSQ_KEY='staff_stock_check';let SSQ={ask:{},p:{}};\n"+['ssqParse','ssqLoad','ssqSave','ssqThumb','ssqSearch','ssqAsk','ssqCancel','ssqWhen','ssqRender'].map(igrab).join('\n')+';return{ssqAsk,ssqCancel,ssqRender,ssqSearch,get SSQ(){return SSQ}}';
+const acode="const SSQ_KEY='staff_stock_check';let SSQ={ask:{},p:{},log:[]},SSQ_LOADED=true,SMSG_HIST=[],SMSG_ERR='',smxFilter='all',editId=null;\n"+['ssqParse','ssqLoad','ssqSave','ssqAnswers','ssqThumb','ssqSearch','ssqAsk','ssqCancel','ssqWhen','ssqRender','smxSetFilter','smxHistItems','smxItemHtml','smxRenderHist','ssqProductLine'].map(igrab).join('\n')+';return{ssqAsk,ssqCancel,ssqRender,ssqSearch,smxSetFilter,ssqProductLine,set editId(v){editId=v},set SMSG_HIST(v){SMSG_HIST=v},get SSQ(){return SSQ}}';
 
 async function main(){
   const db={produse:[],setari:{},act:[],cs:[]};
@@ -44,7 +44,7 @@ async function main(){
   await new Promise(r=>setTimeout(r,2));await adm.ssqAsk(7);
   await new Promise(r=>setTimeout(r,2));await adm.ssqAsk(5);
   eq('întrebările sunt în setari_app.staff_stock_check.ask',Object.keys(JSON.parse(db.setari.staff_stock_check).ask).sort(),['1','3','5','7']);
-  adm.ssqRender();eq('Admin arată „De răspuns pe Staff (4)”',el('ssq-list').innerHTML.includes('De răspuns pe Staff (4)'),true);
+  adm.ssqRender();eq('Admin: istoricul arată 4 întrebări în așteptare',[(el('smx-hist').innerHTML.match(/Așteaptă răspuns/g)||[]).length,el('smx-chips').innerHTML.includes('În așteptare <span>4</span>')],[4,true]);
   el('ssq-res').innerHTML='';adm.ssqSearch('produs 3');eq('căutarea arată „deja întrebat” pentru un produs cerut',el('ssq-res').innerHTML.includes('deja întrebat'),true);
   adm.ssqSearch('produs 2');eq('… și „Întreabă” pentru unul necerut',el('ssq-res').innerHTML.includes('📦 Întreabă'),true);
 
@@ -79,8 +79,15 @@ async function main(){
   await api.stockqAnswer(0);
   eq('nu mai e nimic de întrebat → închis',el('stockq-overlay').classList.contains('on'),false);
   await adm.ssqCancel(5);
-  adm.ssqRender();const h=el('ssq-list').innerHTML;
-  eq('Admin: nimic în așteptare; răspunsurile Da 7 buc. (era 12) și Nu',[h.includes('De răspuns pe Staff (0)'),h.includes('Da — 7 buc.'),h.includes('era 12 în ERP'),h.includes('Nu — stoc 0')],[true,true,true,true]);
+  adm.ssqRender();const h=el('smx-hist').innerHTML;
+  eq('Admin: nimic în așteptare; răspunsurile Da 7 buc. (12 → 7) și Nu rămân în istoric',[h.includes('Așteaptă răspuns'),h.includes('✓ Da · 7 buc.'),h.includes('stoc 12 → <b>7</b> în fișă'),h.includes('✗ Nu · stoc 0')],[false,true,true,true]);
+  eq('răspunsurile sunt păstrate în log, cu momentul întrebării',[adm.SSQ.log.length,adm.SSQ.log.every(x=>x.askedAt)],[3,true]);
+  eq('Staff marchează mișcarea la 0 cu „· stoc 0” (rând roșu în notificări)',db.act.some(a=>a.tip==='out'&&/· stoc 0$/.test(a.sursa)),true);
+  adm.smxSetFilter('msg');eq('filtrul „Mesaje” ascunde verificările',el('smx-hist').innerHTML.includes('Verificare stoc'),false);
+  adm.SMSG_HIST=[{tip:'task',text:'Mută cutiile',created_at:new Date().toISOString(),rezolvat:false}];adm.smxSetFilter('all');
+  eq('mesajele și verificările stau în același istoric',[el('smx-hist').innerHTML.includes('Mută cutiile'),el('smx-hist').innerHTML.includes('Verificare stoc')],[true,true]);
+  adm.editId=1;adm.ssqProductLine(1);await new Promise(r=>setTimeout(r,5));
+  eq('fișa produsului arată ultima verificare',el('ssq-last').innerHTML.includes('Ultima verificare Staff: <b>Nu, stoc 0</b>'),true);
 
   console.log('\n— „Da, 1/2/3” + vânzare între timp —');
   await adm.ssqAsk(2);db.produse.find(p=>p.id===2).sold=4;   // ERP local 2, real 1
@@ -99,9 +106,20 @@ async function main(){
   await new Promise(r=>setTimeout(r,5));await adm.ssqAsk(2);await api.pollStockQ();
   eq('… dar o întrebare NOUĂ de la Admin se arată oricum',[el('stockq-overlay').classList.contains('on'),api.stockqId],[true,4]);
 
+  console.log('\n— Notificări: stoc 0 diferit —');
+  {const P2=[{id:1,bought:5,sold:5},{id:2,bought:5,sold:2},{id:3,bought:4,sold:4}],now=Date.now(),t=m=>new Date(now-m*60000).toISOString();
+   const ACT=[{ts:t(1),tip:'out',name:'A',qty:2,sursa:'Editare',productId:1,seen:true},{ts:t(2),tip:'out',name:'B',qty:1,sursa:'Vânzare',productId:2,seen:true},
+     {ts:t(3),tip:'out',name:'C',qty:1,sursa:'Verificare stoc Staff · stoc 0',productId:3,seen:false},{ts:t(4),tip:'out',name:'A',qty:1,sursa:'Vânzare',productId:1,seen:true},{ts:t(5),tip:'in',name:'B',qty:3,sursa:'Factură',productId:2,seen:true}];
+   const nctx={ACT,P:P2,qty:p=>Math.max(0,p.bought-p.sold),esc:s=>String(s),fmtQty:q=>String(q),REORDER:[],STAFF_ISSUES:[],AWB_ISSUES:[],FURNIZOR_ISSUES:[],currentMonthKey:()=>'x',document,notifIssueRowHtml:()=>'',notifAwbErrorRowHtml:()=>'',notifFurnizorRowHtml:()=>'',notifReorderRowHtml:()=>''};
+   const n=new Function(...Object.keys(nctx),['notifLatestByProduct','notifIsZero','notifTime','notifDayLabel','notifSursa','notifRowHtml','notifSectionHtml','renderNotif'].map(igrab).join('\n')+';return{notifIsZero,renderNotif}')(...Object.values(nctx));
+   eq('ultima ieșire care lasă produsul la 0 = stoc 0; ieșirea veche a aceluiași produs nu; vânzarea cu stoc rămas nu; „· stoc 0” de la Staff da',ACT.map(a=>n.notifIsZero(a)),[true,false,true,false,false]);
+   el('notif-badge').style={};n.renderNotif();const h=el('notif-list').innerHTML;
+   eq('banda „Ajunse la stoc 0” cu 2 produse, rânduri roșii, sursa fără marcaj, mișcări pe zile',[h.includes('Ajunse la stoc 0'),(h.match(/class="notif-row nf-mv notif-zero/g)||[]).length,h.includes('Verificare stoc Staff · stoc 0'),h.includes('nf-day first">Azi')],[true,2,false,true]);
+   eq('cifra „la stoc 0” sus + badge-ul numără doar ce e nou',[h.includes('<b>2</b>la stoc 0'),el('notif-badge').textContent],[true,1]);}
+
   console.log('\n— Legături —');
   eq('saveStaffStock folosește aceeași scriere',/staffSetStock\(p,target,'Raport stoc Staff'\)/.test(grabFn('saveStaffStock')),true);
-  eq('overlay-ul Staff + secțiunea Admin + butonul din fișă există',[/id="stockq-overlay"/.test(src),/id="ssq-list"/.test(isrc),/onclick="ssqAskFromProduct\(\)"/.test(isrc),/\n  ssqOpen\(\);/.test(isrc)],[true,true,true,true]);
+  eq('overlay-ul Staff + secțiunea Admin + butonul din fișă există',[/id="stockq-overlay"/.test(src),/id="smx-hist"/.test(isrc),/onclick="ssqAskFromProduct\(\)"/.test(isrc),/\n  ssqOpen\(\);/.test(isrc)],[true,true,true,true]);
 
   console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');process.exit(failed?1:0);
 }
