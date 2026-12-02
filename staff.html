@@ -292,6 +292,23 @@ button{cursor:pointer}
    e de rezolvat chiar atunci, rămâne un buton flotant accesibil oricând, până e bifat rezolvat. */
 .msg-overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:260;display:none;align-items:center;justify-content:center;padding:20px}
 .msg-overlay.on{display:flex}
+/* Verificare stoc mic (#451) — sub mesajele Admin (z-index mai mic), butoane mari pentru tabletă. */
+.stockq-overlay{z-index:255}
+.stockq-prod{text-align:center;margin-bottom:14px}
+.stockq-prod .img-carousel{max-width:260px;margin:0 auto}
+.stockq-img{width:100%;max-width:260px;height:220px;object-fit:contain;border-radius:var(--r2);background:#fff;display:block;margin:0 auto}
+.stockq-img-ph{width:180px;height:180px;margin:0 auto;border-radius:var(--r2);background:var(--surf2);display:flex;align-items:center;justify-content:center;font-size:64px}
+.stockq-name{font-size:22px;font-weight:800;margin-top:12px;line-height:1.3}
+.stockq-meta{font-size:17px;color:var(--t3);margin-top:4px}
+.stockq-q{font-size:24px;font-weight:800;text-align:center;margin:6px 0 14px}
+.stockq-yn,.stockq-qty{display:flex;gap:12px;margin-bottom:14px}
+.stockq-yn button,.stockq-qty-btn{flex:1;min-height:76px;border-radius:var(--r2);font-size:26px;font-weight:800;border:2px solid var(--b2);background:var(--surf);color:var(--t1)}
+.stockq-no{color:var(--rd)!important;border-color:var(--rd)!important}
+.stockq-yes{color:#fff!important;background:var(--gr)!important;border-color:var(--gr)!important}
+.stockq-qty-btn:active,.stockq-yn button:active{opacity:.75}
+.stockq-yn button:disabled,.stockq-qty-btn:disabled{opacity:.5}
+.stockq-overlay .msg-modal-min{width:100%}
+.stockq-foot{font-size:16px;color:var(--t3);text-align:center;margin:4px 0 10px}
 .msg-modal{background:var(--glass-strong);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-bd);border-radius:var(--r3);box-shadow:0 20px 60px rgba(16,24,40,.25);width:100%;max-width:560px;max-height:88vh;overflow-y:auto;padding:26px}
 .msg-modal-title{font-size:27px;font-weight:800;margin-bottom:16px;display:flex;align-items:center;gap:8px}
 .msg-item{padding:18px;border-radius:var(--r2);border:1px solid var(--b1);background:var(--surf);margin-bottom:14px}
@@ -414,6 +431,7 @@ button{cursor:pointer}
   </div>
 </div>
 <button type="button" class="msg-badge-btn" id="msg-badge-btn" onclick="openMsgPopup()">📨 <span class="msg-badge-count" id="msg-badge-count"></span></button>
+<div class="msg-overlay stockq-overlay" id="stockq-overlay"><div class="msg-modal" id="stockq-body"></div></div>
 
 <script>
 const SUPA_URL='https://fwjgtfjzgvelnmxoyief.supabase.co';
@@ -637,6 +655,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:451,date:'02.12.2026',text:'📦 Verificare stoc: apare singur un pop-up „Avem produsul acesta?”, cu poza, pentru produsele care în ERP mai au 1-2 bucăți. „✗ Nu” pune stocul pe 0; „✓ Da” te întreabă câte bucăți sunt (1 / 2 / 3) și setează exact atât. Câte un produs, pe rând. Nu întreabă de produsele aflate într-o comandă încă neîmpachetată (bucata e încă pe raft). Un produs confirmat nu mai e întrebat cât timp stocul rămâne același (cel mult 30 de zile). „Mai târziu” amână întrebările 3 ore pe tableta asta.'},
   {n:450,date:'25.11.2026',text:'Sus, deasupra tab-urilor, ai un rând cu curierii care ridică și câte AWB-uri are fiecare azi: Cargus · FAN Courier · DPD · Sameday (cu „gata/total” — câte sunt deja împachetate). Ceilalți curieri se adună la unul dintre ei: easybox și eMAG Courier la Sameday; BoxNow, ACS și ELTA la FAN; „ACS / DPD GR” la DPD. Ce nu ridică niciunul (ex. GLS) apare separat, ca „Alt curier”. Apăsarea pe un curier tot marchează „a venit” (✓ ora), ca înainte. Nu se numără comenzile din „În așteptare”.'},
   {n:449,date:'25.11.2026',text:'Comenzile cu AWB apar în Staff și când Admin n-a asociat încă un produs din stoc: se văd cu DENUMIREA OFICIALĂ de pe site (titlul din eMAG/Trendyol) și cu mențiunea „🏷 Denumirea de pe site — produs neasociat în Admin”. Împachetezi normal; stocul se scade abia după ce Admin alege produsul.'},
   {n:448,date:'25.11.2026',text:'Butonul „🔍 Căutare” e acum al treilea în bara de sus, imediat după „Împachetare” și „În așteptare” (înainte era după „Finalizate azi”).'},
@@ -2458,6 +2477,25 @@ function endStockSwipe(ev){
   if(Math.abs(dx)>=55)stockStep(dx<0?1:-1);
 }
 function parseStaffStock(raw){return Number(String(raw||'').trim().replace(/\s/g,'').replace(',','.'));}
+// Scrierea comună a unui stoc fizic numărat (Raport stoc + Verificare stoc mic): recitește produsul chiar
+// înainte de scriere (o vânzare sincronizată între timp nu se anulează), scrie diferența în bought/sold,
+// plus activitate_stoc, comenzi_stoc și jurnalul Staff. Întoarce {before,delta}.
+async function staffSetStock(p,target,sursa){
+  const rows=await sb('GET',`produse?id=eq.${p.id}&select=id,name,bought,sold,price_buy_ttc`),fresh=rows[0];
+  if(!fresh)throw new Error('Produsul nu mai există în baza de date.');
+  Object.assign(p,{bought:fresh.bought,sold:fresh.sold});   // copia locală = ERP-ul de acum, chiar dacă nu e nimic de scris
+  const before=Number(fresh.bought||0)-Number(fresh.sold||0),delta=target-before;
+  if(delta!==0){
+    const body=delta>0?{bought:Number(fresh.bought||0)+delta}:{sold:Number(fresh.sold||0)-delta};
+    const saved=await sb('PATCH',`produse?id=eq.${p.id}`,body);
+    Object.assign(p,saved[0]||body);
+    const movement={tip:delta>0?'in':'out',product_id:p.id,product_name:fresh.name||p.name||'',qty:Math.abs(delta),sursa};
+    await sb('POST','activitate_stoc',movement).catch(e=>console.warn('activitate_stoc:',e));
+    await sb('POST','comenzi_stoc',{source:sursa,total_items:1,total_qty:Math.abs(delta),total_value:Math.round(Math.abs(delta)*Number(fresh.price_buy_ttc||0)*100)/100,updated_count:1,created_count:0,skipped_count:0,details:[{status:'actualizat',productId:p.id,sku:p.sku||'',name:fresh.name||p.name||'',qty:delta,stockBefore:before,stockAfter:target,staff:staffName||''}]}).catch(e=>console.warn('comenzi_stoc:',e));
+    logActivity(sursa==='Raport stoc Staff'?'raport_stoc_actualizat':'verificare_stoc_actualizat',null,{productId:p.id,stockBefore:before,stockAfter:target,delta,staff:staffName||''});
+  }
+  return{before,delta};
+}
 async function saveStaffStock(){
   if(stockSaveBusy)return;
   const list=staffStockProducts(),p=list[stockCardIdx],inp=document.getElementById('staff-stock-input');
@@ -2465,25 +2503,105 @@ async function saveStaffStock(){
   if(!p||!Number.isFinite(target)||target<0){showToast('Introdu un stoc fizic valid (0 sau mai mare)');return;}
   stockSaveBusy=true;let savedOk=false;renderMain();
   try{
-    // Recitim produsul chiar înainte de scriere, astfel o vânzare sincronizată între timp nu este anulată.
-    const rows=await sb('GET',`produse?id=eq.${p.id}&select=id,name,bought,sold,price_buy_ttc`),fresh=rows[0];
-    if(!fresh)throw new Error('Produsul nu mai există în baza de date.');
-    const before=Number(fresh.bought||0)-Number(fresh.sold||0),delta=target-before;
-    if(delta!==0){
-      const body=delta>0?{bought:Number(fresh.bought||0)+delta}:{sold:Number(fresh.sold||0)-delta};
-      const saved=await sb('PATCH',`produse?id=eq.${p.id}`,body);
-      Object.assign(p,saved[0]||body);
-      const movement={tip:delta>0?'in':'out',product_id:p.id,product_name:fresh.name||p.name||'',qty:Math.abs(delta),sursa:'Raport stoc Staff'};
-      await sb('POST','activitate_stoc',movement).catch(e=>console.warn('activitate_stoc:',e));
-      await sb('POST','comenzi_stoc',{source:'Raport stoc Staff',total_items:1,total_qty:Math.abs(delta),total_value:Math.round(Math.abs(delta)*Number(fresh.price_buy_ttc||0)*100)/100,updated_count:1,created_count:0,skipped_count:0,details:[{status:'actualizat',productId:p.id,sku:p.sku||'',name:fresh.name||p.name||'',qty:delta,stockBefore:before,stockAfter:target,staff:staffName||''}]}).catch(e=>console.warn('comenzi_stoc:',e));
-      logActivity('raport_stoc_actualizat',null,{productId:p.id,stockBefore:before,stockAfter:target,delta,staff:staffName||''});
-      showToast(`✓ Stoc salvat: ${target} buc.`);
-    }else showToast('Stocul fizic este deja corect.');
+    const {delta}=await staffSetStock(p,target,'Raport stoc Staff');
+    showToast(delta!==0?`✓ Stoc salvat: ${target} buc.`:'Stocul fizic este deja corect.');
     savedOk=true;
   }catch(e){console.error(e);showToast('Eroare la salvarea stocului — încearcă din nou');}
   stockSaveBusy=false;
   if(savedOk&&stockCardIdx<list.length-1)stockCardIdx++;
   renderMain(true);
+}
+
+/* ── Verificare stoc mic (Staff #451) — cerut direct: „să apară ca un pop-up o întrebare: avem produsul acesta? (cu poza);
+   dacă apasă Nu și avem stoc 1-2, să devină 0; dacă apasă Da, să seteze câte bucăți: 1/2/3”.
+   Întrebarea apare singură, câte un produs, pentru produsele active cu stoc ERP 1-2. Nu întreabă de un produs aflat într-o
+   comandă neîmpachetată din coadă (bucata e încă pe raft, deși ERP a scăzut-o → răspunsul ar fi înșelător). Răspunsurile se
+   țin în setari_app.staff_stock_check {p:{<id>:{q,at,by}}} (partajat între tablete): produsul nu mai e întrebat cât timp
+   stocul rămâne cel confirmat (max. 30 de zile). „Mai târziu” amână întrebările 3 ore, doar pe tableta asta. */
+const STOCKQ_KEY='staff_stock_check',STOCKQ_SNOOZE_KEY='sm6_staff_stockq_snooze',STOCKQ_SNOOZE_MS=3*3600000,STOCKQ_TTL_MS=30*86400000;
+let STOCKQ={},stockqBusy=false,stockqStep='ask',stockqId=null;
+function stockqBusyProductIds(orders){
+  const s=new Set();
+  (orders||[]).forEach(o=>{if(!o.finalized)(o.lines||[]).forEach(l=>{if(l.produs_id)s.add(l.produs_id);});});
+  return s;
+}
+function stockqCandidates(products,answers,busyIds,now){
+  const t=now||Date.now();
+  return(products||[]).filter(p=>{
+    if(!p||p.archived)return false;
+    const q=staffStockQty(p);if(q<1||q>2)return false;
+    if(busyIds&&busyIds.has(p.id))return false;
+    const a=answers&&answers[p.id];
+    return!(a&&Number(a.q)===q&&t-Date.parse(a.at)<STOCKQ_TTL_MS);
+  }).sort((a,b)=>staffStockQty(a)-staffStockQty(b)||String(a.name||'').localeCompare(String(b.name||''),'ro'));
+}
+async function loadStockCheck(){
+  try{
+    const rows=await sb('GET',`setari_app?key=eq.${STOCKQ_KEY}&select=value`);
+    const v=rows?.[0]?.value,cur=(typeof v==='string'?JSON.parse(v):v)||{};
+    STOCKQ=cur.p&&typeof cur.p==='object'?cur.p:{};
+  }catch(e){console.warn('staff_stock_check:',e);}
+}
+async function saveStockCheck(id,q){
+  const rows=await sb('GET',`setari_app?key=eq.${STOCKQ_KEY}&select=value`);
+  let cur={};try{const v=rows?.[0]?.value;cur=(typeof v==='string'?JSON.parse(v):v)||{};}catch(e){}
+  const p=cur.p&&typeof cur.p==='object'?{...cur.p}:{};
+  p[id]={q,at:new Date().toISOString(),by:staffName||''};
+  const lim=Date.now()-STOCKQ_TTL_MS;Object.keys(p).forEach(k=>{if(!(Date.parse(p[k]&&p[k].at)>=lim))delete p[k];});
+  const val=JSON.stringify({p});
+  const upd=await sb('PATCH',`setari_app?key=eq.${STOCKQ_KEY}`,{value:val});
+  if(!upd?.length)await sb('POST','setari_app',{key:STOCKQ_KEY,value:val});
+  STOCKQ=p;
+}
+function stockqSnoozed(){try{return Date.now()<Number(localStorage.getItem(STOCKQ_SNOOZE_KEY)||0);}catch(e){return false;}}
+function stockqList(){return stockqCandidates(PRODUSE,STOCKQ,stockqBusyProductIds(ORDERS));}
+function stockqClose(){document.getElementById('stockq-overlay').classList.remove('on');stockqId=null;stockqStep='ask';}
+// Se deschide singură doar când ecranul e liber (fără mesaje de la Admin, fără sheet deschis, fără tastare).
+function maybeShowStockQ(){
+  const ov=document.getElementById('stockq-overlay');if(!ov||ov.classList.contains('on'))return;
+  if(stockqSnoozed()||document.getElementById('msg-overlay')?.classList.contains('on')||document.getElementById('sheet-overlay')?.classList.contains('on'))return;
+  const tag=document.activeElement?.tagName;if(tag==='INPUT'||tag==='TEXTAREA')return;
+  if(!stockqList().length)return;
+  stockqStep='ask';stockqId=null;renderStockQ();
+}
+function renderStockQ(){
+  const ov=document.getElementById('stockq-overlay'),box=document.getElementById('stockq-body');
+  const list=stockqList();
+  let p=stockqId?list.find(x=>x.id===stockqId):null;
+  if(!p){p=list[0];stockqStep='ask';}
+  if(!p){stockqClose();return;}
+  stockqId=p.id;
+  const cur=staffStockQty(p),rest=list.length-1;
+  const head=`<div class="msg-modal-title">📦 Verificare stoc</div>
+    <div class="stockq-prod">${productCarouselHtml(p,'stockq-img','stockq-img-ph')}<div class="stockq-name">${esc(p.name||'Produs fără nume')}</div><div class="stockq-meta">${p.sku?'SKU '+esc(p.sku)+' · ':''}În ERP: <b>${cur} buc.</b></div></div>`;
+  const dis=stockqBusy?'disabled':'';
+  const body=stockqStep==='qty'
+    ?`<div class="stockq-q">Câte bucăți avem?</div>
+      <div class="stockq-qty">${[1,2,3].map(n=>`<button type="button" class="stockq-qty-btn" ${dis} onclick="stockqAnswer(${n})">${n}</button>`).join('')}</div>
+      <button type="button" class="sheet-close" ${dis} onclick="stockqStep='ask';renderStockQ()">← Înapoi</button>`
+    :`<div class="stockq-q">Avem produsul acesta?</div>
+      <div class="stockq-yn"><button type="button" class="stockq-no" ${dis} onclick="stockqAnswer(0)">✗ Nu</button><button type="button" class="stockq-yes" ${dis} onclick="stockqStep='qty';renderStockQ()">✓ Da</button></div>`;
+  box.innerHTML=`${head}${body}
+    <div class="stockq-foot">${stockqBusy?'Se salvează…':rest?`Mai sunt ${rest} produse de verificat`:'Ultimul produs de verificat'}</div>
+    <button type="button" class="msg-modal-min" ${dis} onclick="stockqLater()">Mai târziu</button>`;
+  ov.classList.add('on');
+}
+async function stockqAnswer(target){
+  if(stockqBusy)return;
+  const p=findProdus(stockqId);if(!p){renderStockQ();return;}
+  stockqBusy=true;renderStockQ();
+  try{
+    await staffSetStock(p,target,'Verificare stoc Staff');
+    await saveStockCheck(p.id,target).catch(e=>console.warn('staff_stock_check:',e));
+    showToast(target?`✓ ${p.name||'Produs'}: stoc ${target} buc.`:`✓ ${p.name||'Produs'}: stoc 0`);
+  }catch(e){console.error(e);showToast('Eroare la salvarea stocului — încearcă din nou');}
+  stockqBusy=false;stockqStep='ask';stockqId=null;
+  if(activeTab==='stock')renderMain();
+  renderStockQ();
+}
+function stockqLater(){
+  try{localStorage.setItem(STOCKQ_SNOOZE_KEY,String(Date.now()+STOCKQ_SNOOZE_MS));}catch(e){}
+  stockqClose();showToast('Te întreb din nou peste 3 ore');
 }
 
 /* ── Retururi (cerut direct — „simplu și rapid, ce s-a întors să intre în stoc") ── */
@@ -2626,7 +2744,7 @@ function renderMsgPopup(){
   pending.forEach(m=>seenMsgIds.add(m.id));
 }
 function openMsgPopup(){msgPopupMinimized=false;renderMsgPopup();}
-function minimizeMsgPopup(){msgPopupMinimized=true;renderMsgPopup();}
+function minimizeMsgPopup(){msgPopupMinimized=true;renderMsgPopup();setTimeout(maybeShowStockQ,800);}
 async function resolveMsg(id){
   const key='msg_'+id;
   if(lineBusy[key])return;
@@ -2668,10 +2786,12 @@ async function refreshStaffNow(){
     // doar comenzile, ca evidența să rămână la fel pe orice dispozitiv.
     await loadCourierArrivals();
     const ok=await refreshData();
+    await loadStockCheck();
     // Tocmai am reîncărcat tot din ERP — orice actualizare trimisă din admin înainte de acest moment
     // e deja aici, indiciul vizual (vezi checkPushSignal) nu mai are ce arăta.
     document.getElementById('refresh-ping')?.classList.remove('on');
     if(ok)showToast(`✓ Staff actualizat · ${ORDERS.length} comenzi citite din ERP`);
+    if(ok)setTimeout(maybeShowStockQ,1200);
     else showToast('Nu am putut reîncărca toate datele — verifică conexiunea');
   }catch(e){
     console.error(e);document.getElementById('sync-dot').className='sync-dot err';
@@ -2852,6 +2972,7 @@ async function load(){
     pickInitialOrder(packQueue());
     renderMain();
     renderMsgPopup();
+    loadStockCheck().then(()=>setTimeout(maybeShowStockQ,1500));
   }catch(e){
     document.getElementById('sync-dot').className='sync-dot err';
     document.getElementById('progress-txt').textContent='Eroare de conexiune';
