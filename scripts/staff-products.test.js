@@ -41,4 +41,12 @@ eq('„Toate”: cifra mare = bucăți azi (Rola 5, Covor 2), antet total',[h.in
 eq('„Toate”: ordonat după bucăți — Rola (5) înaintea Covorului (2), chiar dacă Rola e gata',iR>=0&&iC>iR,true);
 eq('„Toate”: produsul gata nu e estompat și arată „✓ toate gata”; Covor arată „2 mai trebuie”',[h.includes('pc-item done'),h.includes('✓ toate gata'),h.includes('2 mai trebuie')],[false,true,true]);}
 eq('tab-ul e legat în HTML și în renderMain',[/data-tab="products"/.test(src),/activeTab==='products'\)renderProductsTab\(host\)/.test(src)],[true,true]);
+console.log('\n— #456 Căutare după codul din numele fișierului etichetei (FAN) —');
+{const S=new Function('findProdus',['sFold','sDigits','platformLabel','awbsOfLines','orderSearchIndex','searchTokens','tokenScore','matchDetailOrder','courierCounts','courierGroupOf'].map(grabFn).join('\n')+';return{matchDetailOrder,courierCounts}')(()=>null);
+ const mk=()=>({comandaId:'584187419',clientNume:'oana balan',awb:'7000188833090',awbCourier:'FAN Courier',platforma:'emag',finalized:false,lines:[{awb:'7000188833090',awb_extra:[],awb_source_file:'039_584187419_eMAG_Courier_7000188833090001B8123.pdf'}]});
+ eq('găsit după ultimele 4 cifre de pe etichetă (8123)',S.matchDetailOrder(mk(),'8123').score>0,true);
+ eq('găsit după codul complet scanat',S.matchDetailOrder(mk(),'7000188833090001B8123').score>0,true);
+ eq('găsit în continuare după AWB-ul de bază',S.matchDetailOrder(mk(),'7000188833090').score>=95,true);
+ eq('Sameday cu spații: găsit după cifrele fără spații',S.matchDetailOrder({comandaId:'1137684774',awb:'67833 5131736 00001 36 03752',lines:[{awb:'67833 5131736 00001 36 03752',awb_source_file:'066_1137684774_Sameday_678335131736000013603752.pdf'}]},'678335131736000013603752').score>0,true);
+ eq('codul din fișier NU se numără ca colet în plus la curieri',S.courierCounts([mk()])['FAN Courier'].n,1);}
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');process.exit(failed?1:0);
