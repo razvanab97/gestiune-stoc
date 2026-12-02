@@ -42,7 +42,8 @@ eq('„Toate”: ordonat după bucăți — Rola (5) înaintea Covorului (2), ch
 eq('„Toate”: produsul gata nu e estompat și arată „✓ toate gata”; Covor arată „2 mai trebuie”',[h.includes('pc-item done'),h.includes('✓ toate gata'),h.includes('2 mai trebuie')],[false,true,true]);}
 eq('tab-ul e legat în HTML și în renderMain',[/data-tab="products"/.test(src),/activeTab==='products'\)renderProductsTab\(host\)/.test(src)],[true,true]);
 console.log('\n— #456 Căutare după codul din numele fișierului etichetei (FAN) —');
-{const S=new Function('findProdus',['sFold','sDigits','platformLabel','awbsOfLines','orderSearchIndex','searchTokens','tokenScore','matchDetailOrder','courierCounts','courierGroupOf'].map(grabFn).join('\n')+';return{matchDetailOrder,courierCounts}')(()=>null);
+{const cp=src.slice(src.indexOf('const COURIER_PICKUP='),src.indexOf(';\n',src.indexOf('const COURIER_PICKUP='))+2);
+ const S=new Function('findProdus',cp+['sFold','sDigits','platformLabel','awbsOfLines','orderSearchIndex','searchTokens','tokenScore','matchDetailOrder','courierCounts','courierGroupOf'].map(grabFn).join('\n')+';return{matchDetailOrder,courierCounts}')(()=>null);
  const mk=()=>({comandaId:'584187419',clientNume:'oana balan',awb:'7000188833090',awbCourier:'FAN Courier',platforma:'emag',finalized:false,lines:[{awb:'7000188833090',awb_extra:[],awb_source_file:'039_584187419_eMAG_Courier_7000188833090001B8123.pdf'}]});
  eq('găsit după ultimele 4 cifre de pe etichetă (8123)',S.matchDetailOrder(mk(),'8123').score>0,true);
  eq('găsit după codul complet scanat',S.matchDetailOrder(mk(),'7000188833090001B8123').score>0,true);
