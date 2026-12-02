@@ -388,8 +388,8 @@ console.log('\n— Comandă cu AWB fără produs asociat → în Staff cu denumi
 console.log('\n— Ordinea filelor din Staff —');
 {
   const tabs=[...stf.matchAll(/class="tab-btn[^"]*" data-tab="(\w+)"/g)].map(m=>m[1]);
-  eq('„Căutare” e a treia fila, imediat după Împachetare și În așteptare',tabs.slice(0,4),['pack','waiting','search','awaitawb']);
-  eq('toate filele există o singură dată',[tabs.length,new Set(tabs).size],[9,9]);
+  eq('„Căutare” e a treia fila, imediat după Împachetare și În așteptare; apoi „Produse” (#454)',tabs.slice(0,4),['pack','waiting','search','products']);
+  eq('toate filele există o singură dată',[tabs.length,new Set(tabs).size],[10,10]);
 }
 
 console.log('\n— Integrare Admin —');
