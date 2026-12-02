@@ -5778,6 +5778,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:795,text:'Fix real, 02.12.2026: 47 de linii eMAG împachetate și confirmate în Staff au rămas neaplicate (efecte_aplicate=false — stoc și Jurnal neatinse). Cauza: „Aplică import” lucra doar pe previzualizare, iar eMAG închide comanda la emiterea AWB-ului, deci la reîmport ele nu mai apăreau și nu le mai lua nimeni. Acum aplicarea se face DUPĂ BAZĂ: „Aplică import” aplică întâi previzualizarea, apoi toate rândurile împachetate + finalizate în Staff + neaplicate + neanulate + neblocate + cu produs, chiar dacă nu mai sunt în import (cu un rezumat de confirmat). O dată și numai o dată: rândul se marchează condiționat în bază (efecte_aplicate=eq.false) și stocul scade doar dacă marcarea a reușit — oricâte click-uri, oricâte tab-uri. Bandă nouă în Comenzi Platforme: „🧾 N linii împachetate în Staff nu sunt aplicate” cu „✓ Aplică acum”, calculată din bază; „⏳ mai vechi de 3 zile” (acum 18: 26.11, 24.11, 23.09) se aplică doar cu „Aplică și pe cele vechi” (stocul poate fi fost corectat între timp prin numărare); „🔎 de verificat” = comandă mult mai veche decât împachetarea (472248795 e chiar din 02.01.2026, termen 05.01 — data e citită corect) sau produs lipsă — doar individual. Liniile din import ale acestor comenzi apar „📦 AWB emis — împachetată în Staff, de aplicat”, nu „Nu mai e deschisă pe platformă”, și dispar după aplicare. „Fără stoc” marcat dar împachetat = marfa a existat → se aplică, stocul nu coboară sub 0. Test: node scripts/packed-apply.test.js.'},
   {n:794,text:'UI — cerut direct: „schimbă emoticonul la mesaje, e foarte neintuitiv”. Butonul din header pentru mesajele către Staff e acum 💬 (în loc de 📨), iar fereastra se numește „💬 Mesaje pentru Staff”.'},
   {n:793,text:'Staff #457 — cerut direct: „regândește secțiunea 📨 și fă-i redesign; când setăm să se verifice un produs, să rămână informația și aici, pe lângă că schimbă stocul” + „stocul 0, când e setat în aplicație, să apară diferit în notificări; așează diferit secțiunea”. (1) Fereastra 📨 Staff: sus alegi „💬 Mesaj sau task” sau „📦 Verifică stocul unui produs”, jos un ISTORIC comun cu filtre (Toate / În așteptare / Mesaje / Verificări stoc): întrebările în așteptare stau sus (cu ✕), răspunsurile rămân — „✓ Da · 2 buc.” / „✗ Nu · stoc 0”, „stoc 5 → 2 în fișă”, cine și când; numele produsului deschide fișa. Răspunsurile se păstrează acum într-un istoric (`staff_stock_check.log`, ultimele 300), nu doar ultimul per produs, 30 de zile. În fișa produsului, sub „📦 Întreabă Staff”, apare ultima verificare. (2) 🔔 Notificări, redesign: cifre sus (probleme, AWB-uri, marfă furnizor, de comandat, la stoc 0 — apăsate, sar la secțiune), stânga „De rezolvat”, dreapta „Stoc”: banda roșie „🔴 Ajunse la stoc 0 · 7 zile” + mișcările grupate pe zile (Azi/Ieri/…), cu +N verde / −N portocaliu și ora în dreapta. O ieșire care lasă produsul la 0 (ultima mișcare a lui, sau marcată „· stoc 0” de Staff) are rând roșu cu „STOC 0”. Test: node scripts/staff-stock-check.test.js.'},
   {n:792,text:'Staff #456 — verificare cerută direct: „să se poată găsi toate cele 76 de AWB-uri încărcate azi în fișierul local”. Dosarul AWB-uri/procesate/2026-12-02 are 76 de fișiere = 64 de AWB-uri unice (054–065 sunt dubluri ale 042–053). Toate 64 sunt în bază, trimise azi în Staff, niciuna anulată: 37 împachetate, 27 de împachetat (din care 1 blocată „Stoc zero”, fișierul 015, comanda 583573471, în „În așteptare”). Căutarea Staff le găsește pe toate după AWB-ul întreg; după ultimele 4 cifre nu găsea una (FAN 7000188833090001B8123, comanda 584187419 — salvat doar AWB-ul de bază). Reparat: indexul de căutare citește și codul din numele fișierului etichetei (awb_source_file), fără să-l numere ca colet în plus la curieri.'},
@@ -23704,7 +23705,7 @@ function pcomRenderRoutineSummary(){
 // — abia după click-ul omului pe „✓ Aplică tot" din rezumat.
 async function pcomApplyRoutineAll(){
   const status=document.getElementById('pcx-routine-status');
-  if(pcImpParsed.some(x=>x.include&&x.produsId&&!x.amanat))await applyPcomImport();
+  if(pcImpParsed.some(x=>x.include&&x.produsId&&!x.amanat)||pcomPackedSplit(PCOM_PACKED.rows,P).ready.length)await applyPcomImport();   // #795: și cele împachetate, ieșite din import
   if(awbParsed.length)await applyAwbAssociation();
   if(status)status.innerHTML='';
   pcomMarkStep(5,'done');
@@ -26418,6 +26419,7 @@ function pcxDeckStatusRowHtml(idxs){
   const its=idxs.map(i=>pcImpParsed[i]),out=[];
   const fin=its.find(x=>x._finalizataEmag&&!x._committedId);
   if(fin)out.push(`<span class="pcx-st-gone">🏁 Finalizată pe eMAG${fin.finalizareLa?' ('+esc(String(fin.finalizareLa).slice(0,10).split('-').reverse().join('.'))+')':''} — AWB emis, dar comanda nu era în aplicație. Verifică în „Livrările mele" (Logistică, eMAG) dacă a fost predată curierului; apoi procesează-o sau elimin-o.</span>`);
+  else if(its.some(x=>x._remoteGone&&!x._committedId&&pcomPackedRowForLine(x)))out.push('<span class="pcx-st-woke">📦 AWB emis — împachetată în Staff, de aplicat (apasă „Aplică import” sau „✓ Aplică acum” din banda de sus)</span>');
   else if(its.some(x=>x._remoteGone&&!x._committedId))out.push('<span class="pcx-st-gone">⚠ Nu mai e deschisă pe platformă — probabil AWB emis (eMAG finalizează comanda la emiterea AWB-ului) sau anulată. Verifică în „Livrările mele" dacă a plecat; apoi procesează-o sau elimin-o.</span>');
   if(its.some(x=>x._committedId&&!x.produsId))out.push('<span class="pcx-st-woke">📦 În Staff fără produs asociat — se vede cu denumirea de pe site; alege produsul ca să se scadă stocul</span>');   // #780
   const tz=its.find(x=>x._trezit);
@@ -26865,7 +26867,7 @@ function pcxRenderOrders(){
     if(deselectAllBtn)deselectAllBtn.disabled=pcomExcluding||!pcImpParsed.some(x=>x.include);
   }
   pcxRenderPlatChips();
-  renderPcxBacklog();pcxBacklogRefreshDash();renderPcxSim();renderPcxIncomplete();renderPcxLotBoard();
+  renderPcxPackedPending();pcomLoadPackedPending();renderPcxBacklog();pcxBacklogRefreshDash();renderPcxSim();renderPcxIncomplete();renderPcxLotBoard();
   pcxRenderDeck();
 }
 // ── Navigare rapidă + lista de pași restrânsă (Update #765) ──
@@ -26985,6 +26987,7 @@ function renderPcomRedesign(){
              comandam” + „evidența produselor care au comenzi și nu au stoc”): bandă de o linie, restrânsă implicit,
              desfășurată la click — vezi renderPcxBacklog(). Calculată din comenzile deschise (cerut − stoc − pe drum), nu o
              listă ținută de mână; nu scrie nimic. Banda își schimbă doar textul la randare, lista se deschide doar la click. -->
+        <div id="pcx-packed-pending" class="pcx-inc" style="display:none"></div>
         <div id="pcx-incomplete" class="pcx-inc" style="display:none"></div>
         <div id="pcx-stock-shortage" class="pcx-bl"></div>
         <!-- „🧮 Simulare stoc după AWB” (#772, cerut direct: „daca adaug AWB-uri, sa se scada artificial din produsele aflate in stoc,
@@ -27562,7 +27565,131 @@ async function pcomRefreshStaffPackedState(lines){
     }catch(e){console.warn('Nu am putut reciti starea din Staff:',e);}
   }
 }
+// ── Comenzi ÎMPACHETATE în Staff, dar NEAPLICATE (Update #795) — bug real, 02.12.2026: 47 de linii eMAG împachetate și confirmate
+// în Staff au rămas cu efecte_aplicate=false (stoc și Jurnal neatinse). „Aplică import” lucra doar pe previzualizare, iar eMAG
+// închide comanda la emiterea AWB-ului, deci la reîmport ele nu mai apăreau. Acum aplicarea se face DUPĂ BAZĂ: orice rând
+// impachetat + staff_finalizat_at + efecte_aplicate=false + neanulat + neblocat + cu produs. Idempotent: marcarea e condiționată
+// în bază (`&efecte_aplicate=eq.false`), stocul scade DOAR dacă PATCH-ul a întors rândul — butonul se poate apăsa de oricâte ori.
+// Împărțire: `ready` (împachetate în ultimele 3 zile — le aplică „Aplică import” și „Aplică acum”), `old` (mai vechi — doar cu
+// acordul explicit, stocul poate fi fost corectat între timp prin numărare), `review` (comanda e mult mai veche decât împachetarea,
+// ex. 472248795 din 02.01.2026 împachetată pe 02.12, sau produsul nu mai e în listă) — doar individual, la cerere.
+// „Fără stoc” marcat și totuși împachetat = marfa a existat fizic → se aplică (stockClampSold nu lasă stocul sub 0), cu mențiune.
+const PCOM_PACKED_RECENT_MS=3*86400000,PCOM_PACKED_OLD_ORDER_DAYS=45;
+let PCOM_PACKED={rows:[],at:0,loaded:false,busy:false};
+function pcomPackedPendingFilter(r){return!!(r&&r.impachetat===true&&r.staff_finalizat_at&&r.efecte_aplicate===false&&r.anulata!==true&&r.staff_blocked!==true&&r.produs_id!=null);}
+function pcomPackedSplit(rows,products,now){
+  now=now||Date.now();const out={ready:[],old:[],review:[]};
+  (rows||[]).filter(pcomPackedPendingFilter).forEach(r=>{
+    const p=(products||[]).find(x=>String(x.id)===String(r.produs_id));
+    const packedAt=Date.parse(r.impachetat_at||r.staff_finalizat_at)||now;
+    const orderAt=Date.parse((r.data||'')+'T00:00:00Z');
+    if(!p){out.review.push({r,why:'produsul nu mai e în listă'});return;}
+    if(orderAt&&packedAt-orderAt>PCOM_PACKED_OLD_ORDER_DAYS*86400000){out.review.push({r,p,why:`comanda e din ${String(r.data).split('-').reverse().join('.')}, împachetată pe ${new Date(packedAt).toLocaleDateString('ro-RO')}`});return;}
+    (now-packedAt>PCOM_PACKED_RECENT_MS?out.old:out.ready).push({r,p});
+  });
+  const byPack=(a,b)=>String(a.r.impachetat_at||'').localeCompare(String(b.r.impachetat_at||''));
+  out.ready.sort(byPack);out.old.sort(byPack);return out;
+}
+async function pcomLoadPackedPending(force){
+  if(!sbReady||PCOM_PACKED.busy)return PCOM_PACKED.rows;
+  if(!force&&Date.now()-PCOM_PACKED.at<30000)return PCOM_PACKED.rows;
+  PCOM_PACKED.at=Date.now();
+  try{
+    const prevSig=PCOM_PACKED.rows.map(r=>r.id).join(',');
+    PCOM_PACKED.rows=await dbGet('platforma_comenzi?impachetat=eq.true&staff_finalizat_at=not.is.null&efecte_aplicate=eq.false&anulata=eq.false&staff_blocked=eq.false&produs_id=not.is.null&select=*&order=impachetat_at.asc')||[];
+    PCOM_PACKED.loaded=true;
+    // etichetele „AWB emis — de aplicat” din previzualizare depind de aceste rânduri → o randare în plus doar când s-au schimbat
+    if(prevSig!==PCOM_PACKED.rows.map(r=>r.id).join(',')&&!pcomApplyInFlight&&document.getElementById('page-pcom')?.classList.contains('on')){renderPcomImportPreview();return PCOM_PACKED.rows;}
+  }catch(e){console.warn('Comenzi împachetate neaplicate — citire eșuată:',e);}
+  renderPcxPackedPending();
+  return PCOM_PACKED.rows;
+}
+// Linia din previzualizare care e aceeași comandă+produs cu rândul din bază (eMAG o readuce ca „închisă pe platformă”, fără legătură).
+function pcomPackedMatchesLine(it,r){
+  if(!it||!r)return false;
+  if(it._committedId)return String(it._committedId)===String(r.id);
+  if((it.platforma||pcImpPlatforma)!==r.platforma||String(it.comandaId||'')!==String(r.comanda_id||''))return false;
+  return it.pnk&&r.pnk?String(it.pnk)===String(r.pnk):String(it.produsId||'')===String(r.produs_id||'');
+}
+function pcomPackedRowForLine(it){return PCOM_PACKED.rows.find(r=>pcomPackedPendingFilter(r)&&pcomPackedMatchesLine(it,r))||null;}
+// Nucleul: aceeași secvență ca la Aplică import (stoc, mișcare, Vânzări azi, Jurnal), pornită din rândul din bază.
+async function pcomApplyPackedRows(items){
+  let ok=0,skipped=0,failed=0;const applyDay=td(),doneIds=new Set();
+  for(const {r} of items){
+    const p=P.find(x=>String(x.id)===String(r.produs_id));
+    if(!p){skipped++;continue;}
+    try{
+      const marked=await dbPatch(`platforma_comenzi?id=eq.${r.id}&efecte_aplicate=eq.false`,{efecte_aplicate:true});
+      if(!marked?.length){skipped++;doneIds.add(r.id);continue;}   // aplicată deja (alt tab / alt click) — stocul NU se atinge a doua oară
+      const q=Number(r.cantitate)||0;
+      const ex=pcomRowById(r.id);if(ex)ex.efecteAplicate=true;
+      p.sold=(p.sold||0)+q;
+      await dbPatch(`produse?id=eq.${p.id}`,{sold:stockClampSold(p)});
+      await logMove('out',p.name,q,`Vânzare ${pcomPlatLabel(r.platforma)} (comandă ${r.comanda_id||'—'}) — împachetată în Staff, aplicată din bază${r.fara_stoc?' (era marcată fără stoc)':''}`,p.id);
+      TS[p.id]=(TS[p.id]||0)+q;
+      await saveTodaySale(p.id,TS[p.id]);
+      await saveJurnalEntry(p,q,false);
+      pcomRecentApplies[r.id]={produsId:p.id,produsNume:p.name,cantitate:q,platforma:r.platforma,comandaId:r.comanda_id,day:applyDay};
+      doneIds.add(r.id);ok++;
+    }catch(e){console.warn('Aplicare din bază eșuată',r.comanda_id,e);failed++;}
+  }
+  if(doneIds.size){
+    const done=PCOM_PACKED.rows.filter(r=>doneIds.has(r.id));
+    pcImpParsed=pcImpParsed.filter(it=>!done.some(r=>pcomPackedMatchesLine(it,r)));
+    PCOM_PACKED.rows=PCOM_PACKED.rows.filter(r=>!doneIds.has(r.id));
+    try{savePcomImportState();}catch(e){}
+  }
+  return{ok,skipped,failed};
+}
+function pcomPackedConfirmText(items,head){
+  const by=new Map();items.forEach(({r,p})=>{const c=by.get(p.id)||{n:p.name,q:0,o:0};c.q+=Number(r.cantitate)||0;c.o++;by.set(p.id,c);});
+  const lines=[...by.values()].sort((a,b)=>b.q-a.q),fs=items.filter(x=>x.r.fara_stoc).length;
+  return`${head}\n\n${lines.slice(0,15).map(x=>`• ${x.n} — ${fmtQty(x.q)} buc. (${x.o} ${x.o===1?'comandă':'comenzi'})`).join('\n')}${lines.length>15?`\n… și încă ${lines.length-15} produse`:''}${fs?`\n\n⚠ ${fs} ${fs===1?'linie era marcată':'linii erau marcate'} „fără stoc” în Staff, dar au fost împachetate — se aplică; stocul nu scade sub 0.`:''}\n\nContinui?`;
+}
+// which: 'ready' (implicit) | 'old' | id-ul unui rând anume (din „de verificat”). ask=false doar din fluxul care a confirmat deja.
+async function pcomApplyPackedPending(which,ask){
+  if(!sbReady){toast('Necesită conexiune Supabase activă','err');return{ok:0};}
+  if(PCOM_PACKED.busy)return{ok:0};
+  await pcomLoadPackedPending(true);
+  const sp=pcomPackedSplit(PCOM_PACKED.rows,P);
+  let items,head;
+  if(which==='old'){items=sp.old;head=`Aplici stocul pentru ${items.length} ${items.length===1?'linie împachetată':'linii împachetate'} în Staff acum mai bine de 3 zile, rămase neaplicate?\nVerifică întâi dacă stocul acestor produse nu a fost deja corectat între timp prin numărare.`;}
+  else if(which&&which!=='ready'){const x=sp.review.find(i=>String(i.r.id)===String(which))||sp.old.find(i=>String(i.r.id)===String(which))||sp.ready.find(i=>String(i.r.id)===String(which));items=x&&x.p?[x]:[];head=x?`Aplici comanda ${pcomPlatLabel(x.r.platforma)} #${x.r.comanda_id}${x.why?` (${x.why})`:''}?`:'';}
+  else{items=sp.ready;head=`${items.length} ${items.length===1?'linie împachetată și confirmată':'linii împachetate și confirmate'} în Staff ${items.length===1?'nu e aplicată':'nu sunt aplicate'} (stoc și Jurnal neatinse) — eMAG le închide la emiterea AWB-ului, deci nu mai apar în import. Le aplici acum?`;}
+  if(!items.length)return{ok:0};
+  if(ask!==false&&!confirm(pcomPackedConfirmText(items,head)))return{ok:0,cancelled:true};
+  PCOM_PACKED.busy=true;pcomApplyInFlight=true;showLoading('Se aplică comenzile împachetate…');
+  let res={ok:0,skipped:0,failed:0};
+  try{res=await pcomApplyPackedRows(items);}
+  finally{PCOM_PACKED.busy=false;pcomApplyInFlight=false;hideLoading();}
+  toast(`✓ ${res.ok} ${res.ok===1?'linie împachetată aplicată':'linii împachetate aplicate'} din bază (stoc + Jurnal)${res.skipped?` · ${res.skipped} deja aplicate`:''}${res.failed?` · ${res.failed} au eșuat`:''}`,res.failed?'warn':'');
+  renderPcomImportPreview();renderPcomImportHistory();renderTable();renderToday();renderDashboard();
+  if(typeof renderRecentAppliesCard==='function')renderRecentAppliesCard();
+  pcomLoadPackedPending(true);
+  return res;
+}
+function renderPcxPackedPending(){
+  const host=document.getElementById('pcx-packed-pending');if(!host)return;
+  const sp=pcomPackedSplit(PCOM_PACKED.rows,P),n=sp.ready.length+sp.old.length+sp.review.length;
+  const ab=document.getElementById('pcx-apply-btn');if(ab&&sp.ready.length)ab.disabled=false;
+  if(!n){host.innerHTML='';host.style.display='none';return;}
+  host.style.display='';
+  const row=({r,p,why})=>`<div class="pcx-inc-row"><span class="pl">${esc(pcomPlatLabel(r.platforma))}</span><a onclick="aiChatGoToOrders('${esc(String(r.comanda_id||'').replace(/'/g,''))}')">#${esc(r.comanda_id||'—')}</a><span class="pcx-inc-n">${fmtQty(Number(r.cantitate)||0)} buc.</span><span class="pcx-inc-m">${esc(p?.name||r.produs_nume||'')}${r.fara_stoc?' · <em>marcată fără stoc</em>':''}${why?` · <em>${esc(why)}</em>`:''} · împachetată ${esc(ssqWhen(r.impachetat_at))}</span>${why&&p?`<button type="button" class="pcx-btn" onclick="pcomApplyPackedPending(${Number(r.id)})">Aplică</button>`:''}</div>`;
+  const sec=(list,max)=>list.slice(0,max).map(row).join('')+(list.length>max?`<div class="pcx-inc-row"><span class="pcx-inc-m">… și încă ${list.length-max}</span></div>`:'');
+  const days=l=>{const m={};l.forEach(({r})=>{const d=String(r.impachetat_at||'').slice(0,10).split('-').reverse().join('.');m[d]=(m[d]||0)+1;});return Object.entries(m).map(([d,c])=>`${d}: ${c}`).join(', ');};
+  host.innerHTML=(sp.ready.length?`<div class="pcx-inc-hd"><b>🧾 ${sp.ready.length} ${sp.ready.length===1?'linie împachetată în Staff nu e aplicată':'linii împachetate în Staff nu sunt aplicate'}</b><span>— stocul și Jurnalul nu sunt scăzute încă; eMAG le-a închis la emiterea AWB-ului, deci nu mai apar în import</span><button type="button" class="pcx-btn pcx-btn-primary pcx-bl-f" onclick="pcomApplyPackedPending('ready')">✓ Aplică acum (${sp.ready.length})</button></div>${sec(sp.ready,6)}`:'')
+    +(sp.old.length?`<div class="pcx-inc-hd" style="${sp.ready.length?'margin-top:12px;':''}"><b>⏳ ${sp.old.length} mai vechi de 3 zile</b><span>— ${esc(days(sp.old))}; verifică dacă stocul n-a fost corectat între timp prin numărare</span><button type="button" class="pcx-btn pcx-bl-f" onclick="pcomApplyPackedPending('old')">Aplică și pe cele vechi</button></div>${sec(sp.old,4)}`:'')
+    +(sp.review.length?`<div class="pcx-inc-hd" style="margin-top:12px"><b>🔎 ${sp.review.length} de verificat</b><span>— nu se aplică automat</span></div>${sec(sp.review,6)}`:'');
+}
 async function applyPcomImport(){
+  // 1) previzualizarea (ca până acum), 2) apoi tot ce e împachetat în Staff și neaplicat în bază, chiar dacă nu mai e în import.
+  const hasPreview=pcImpParsed.some(x=>x.include&&x.produsId&&!x.amanat);
+  await pcomLoadPackedPending(true);
+  const readyDb=pcomPackedSplit(PCOM_PACKED.rows,P).ready.length;
+  if(hasPreview||!readyDb){const r=await applyPcomImportPreview();if(r==='cancel')return;}
+  if(readyDb)await pcomApplyPackedPending('ready');
+}
+async function applyPcomImportPreview(){
   if(!sbReady){toast('Necesită conexiune Supabase activă','err');return;}
   // liniile "produs nou" nu se aplică automat — omul le adaugă manual în Inventar (buton dedicat pe
   // rând), ca să completeze corect categorie/preț/poză, nu doar un rând gol creat pe ascuns
@@ -27614,7 +27741,7 @@ async function applyPcomImport(){
   const MAXSHOW=15;
   const prodListTxt=prodLines.slice(0,MAXSHOW).map(x=>`• ${x.name} — ${fmtQty(x.qty)} buc. (${x.orders} ${x.orders===1?'comandă':'comenzi'})`).join('\n')
     +(prodLines.length>MAXSHOW?`\n… și încă ${prodLines.length-MAXSHOW} produse`:'');
-  if(!confirm(`Aplici stocul pentru ${toApply.length} ${toApply.length===1?'comandă împachetată și confirmată':'comenzi împachetate și confirmate'} în Staff · ${prodLines.length} produse · ${fmtQty(totalQty)} buc. total:\n\n${prodListTxt}${waitingStaffCount?`\n\n⏳ ${waitingStaffCount} ${waitingStaffCount===1?'comandă inclusă nu e încă împachetată/confirmată':'comenzi incluse nu sunt încă împachetate/confirmate'} în Staff — rămân pentru mai târziu.`:''}\n\nContinui?`))return;
+  if(!confirm(`Aplici stocul pentru ${toApply.length} ${toApply.length===1?'comandă împachetată și confirmată':'comenzi împachetate și confirmate'} în Staff · ${prodLines.length} produse · ${fmtQty(totalQty)} buc. total:\n\n${prodListTxt}${waitingStaffCount?`\n\n⏳ ${waitingStaffCount} ${waitingStaffCount===1?'comandă inclusă nu e încă împachetată/confirmată':'comenzi incluse nu sunt încă împachetate/confirmate'} în Staff — rămân pentru mai târziu.`:''}\n\nContinui?`))return'cancel';
   const applyDay=td();
   // Bug real raportat direct („apăs pe Aplică import și nu merge"): butonul VIZIBIL în redesign
   // (#pcx-apply-btn, activ implicit — USE_PCOM_REDESIGN=true) nu primea NICIUN feedback la click —
