@@ -2361,6 +2361,13 @@ textarea.listing-html-raw{width:100%;min-height:180px;box-sizing:border-box;resi
 .smsg-row-rm{background:none;border:none;font-size:25px;color:var(--t3);cursor:pointer;padding:2px 6px;line-height:1}
 .smsg-row-rm:hover{color:var(--rd)}
 .smsg-hist{display:flex;flex-direction:column;gap:8px}
+.ssq-q{width:100%;padding:10px 12px;border:1px solid var(--b2);border-radius:var(--r);font-size:17px;background:var(--surf);color:var(--t1)}
+.ssq-res{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.ssq-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--b1);border-radius:var(--r);background:var(--surf);font-size:16px}
+.ssq-row img,.ssq-ph{width:44px;height:44px;border-radius:8px;object-fit:cover;flex-shrink:0;background:var(--surf2);display:flex;align-items:center;justify-content:center}
+.ssq-row .ssq-nm{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.ssq-row .ssq-mt{font-size:14px;color:var(--t3);font-weight:500}
+.ssq-hd{font-weight:700;font-size:17px;margin:14px 0 6px}
 .smsg-hist-item{padding:10px 14px;border:1px solid var(--b1);border-radius:var(--r);background:var(--surf);font-size:18px}
 .smsg-hist-txt{font-weight:600;color:var(--t1)}
 .smsg-hist-meta{font-size:15px;color:var(--t3);margin-top:3px}
@@ -5241,7 +5248,7 @@ button.pcx-include-btn.included{border-color:var(--gr)}
             </div>
             <div class="pe-two">
               <div class="fld"><label>Stoc minim (alertă)</label><input id="f-min" type="text" inputmode="decimal" placeholder="5"></div>
-              <div class="fld"><label>Acțiune rapidă</label><button type="button" class="btn btn-sm" id="add-stock-order-btn" onclick="addStockFromProductPage()" disabled title="Pentru o comandă/factură care conține strict acest produs">📥 Adaugă stoc din comandă</button></div>
+              <div class="fld"><label>Acțiune rapidă</label><button type="button" class="btn btn-sm" id="add-stock-order-btn" onclick="addStockFromProductPage()" disabled title="Pentru o comandă/factură care conține strict acest produs">📥 Adaugă stoc din comandă</button> <button type="button" class="btn btn-sm" id="ssq-ask-btn" onclick="ssqAskFromProduct()" disabled title="Pe tableta Staff apare întrebarea „Avem produsul acesta?” cu poza; răspunsul setează stocul">📦 Întreabă Staff dacă mai e</button></div>
             </div>
             <div class="fld"><label>Disponibilitate la furnizor</label><div id="supplier-oos-box"></div></div>
           </div>
@@ -5632,6 +5639,13 @@ poza principală a produsului — orice apel openImgZoom(src) deschide aceeași 
       <button class="btn btn-sm" onclick="closeStaffMsg()">Anulează</button>
       <button class="btn btn-acc" onclick="sendStaffMsg()">📤 Trimite la Staff</button>
     </div>
+    <div id="ssq-sec" style="margin-top:26px;padding-top:20px;border-top:1px solid var(--b1)">
+      <div style="font-weight:700;font-size:21px">📦 Întreabă dacă mai avem produsul</div>
+      <div style="font-size:16px;color:var(--t3);margin:2px 0 10px">Alegi produsul; pe tableta Staff apare un pop-up cu poza: „Avem produsul acesta?”. <b>Nu</b> → stoc 0 · <b>Da</b> → câte bucăți (1/2/3 sau alt număr), iar stocul se setează exact. Dacă produsul e într-o comandă încă neîmpachetată, întrebarea apare după împachetare.</div>
+      <input type="text" id="ssq-q" class="ssq-q" placeholder="Caută produs după nume, SKU sau cod…" oninput="ssqSearch(this.value)" autocomplete="off">
+      <div id="ssq-res" class="ssq-res"></div>
+      <div id="ssq-list"></div>
+    </div>
     <div style="margin-top:26px;padding-top:20px;border-top:1px solid var(--b1)">
       <div style="font-weight:700;font-size:21px;margin-bottom:10px">Trimise recent</div>
       <div id="smsg-hist" class="smsg-hist"></div>
@@ -5709,6 +5723,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:788,text:'Verificare stoc — produsele le alegeți voi, cerut direct: „mă interesează să apară produsele setate de noi, deci să avem o secțiune unde setăm produsul și întrebăm dacă mai e”. În 📨 Mesaje pentru Staff e secțiunea nouă „📦 Întreabă dacă mai avem produsul” (cauți produsul → „Întreabă”), plus butonul „📦 Întreabă Staff dacă mai e” din fișa produsului. Pe Staff apare pop-up-ul cu poza (în cel mult 30 s, fără reîncărcare): Nu → stoc 0; Da → 1/2/3 sau alt număr, setat exact (activitate_stoc + comenzi_stoc, sursa „Verificare stoc Staff”). În aceeași secțiune vezi întrebările în așteptare (cu ✕ pentru anulare) și răspunsurile din ultimele 30 de zile (Da/Nu, câte bucăți, cât era în ERP, cine și când). Întrebarea automată pentru toate produsele cu stoc 1-2 (#787) a fost scoasă. Stare în setari_app.staff_stock_check, fără migrare (Staff #452).'},
   {n:787,text:'Staff #451 — Verificare stoc mic, cerut direct: „să apară ca un pop-up o întrebare pe Staff: avem produsul acesta (cu poza)? Dacă apasă Nu și avem stoc 1-2, să devină 0; dacă apasă Da, să seteze câte bucăți: 1/2/3”. Pop-up-ul apare singur la deschiderea/reîncărcarea Staff, câte un produs, pentru produsele active cu stoc ERP 1-2; scrierea e aceeași ca la Raport stoc din Staff (recitește produsul, scrie diferența în intrate/vândute, activitate_stoc + comenzi_stoc cu sursa „Verificare stoc Staff”). Exclus: produsele dintr-o comandă neîmpachetată din coadă. Răspunsurile se țin în setari_app.staff_stock_check (partajat între tablete; fără migrare), produsul nu mai e întrebat cât timp stocul rămâne cel confirmat (max. 30 de zile). „Mai târziu” = amânare 3 ore pe tabletă.'},
   {n:786,text:'Raport vânzări / Istoric lunar — comenzile de platformă nu mai sunt numărate de două ori, cerut direct: „nu au cum să fie vânzări de 118.000 RON... o comandă care a fost vândută și apoi readusă să nu fie pusă ca vânzare dublă, ci ca o singură vânzare". Cauza, verificată pe date reale: la aplicarea unei comenzi eMAG/Trendyol/Vinted se scrie și un „ecou" în Jurnal, în ziua aplicării; dacă aplicarea era în altă zi decât comanda (readusă, aplicată a doua zi sau automat la 22:00), ecoul apărea în plus ca „vânzare directă" — în noiembrie 24.267 RON, toți ecou, nicio vânzare directă reală. Acum, de la 02.10.2026, ca vânzare directă contează doar o vânzare directă reală (trimisă în Staff), iar liniile anulate nu contează. Noiembrie: 97.548 RON (era 121.815), octombrie: 50.472 RON (era 62.095). Profitul estimat se corectează la fel.',date:'2026-11-28'},
   {n:785,text:'Regula Staff, cerută direct: „totul să se bazeze pe AWB-uri + dacă apăsăm noi separat ca ceva să apară în Staff, în rest nu trebuie să apară nimic” și „tot ce are AWB să fie reactivat și asociat cu AWB-ul încărcat, chiar dacă mai avea un AWB înainte”. (1) AWB-ul citit (din etichetă sau ales manual) devine AWB-ul comenzii; cel vechi — principalul de până atunci și cele suplimentare — se păstrează în awb_extra, ca istoric, nu se pierde (schimb: dacă încarci eticheta unui AWB suplimentar, el devine principal, iar principalul trece în suplimentare). Până acum, la o comandă cu alt AWB, cel nou ajungea doar „suplimentar”, iar comanda rămânea unde era (în așteptare / împachetată). (2) Comanda se reactivează: redevine neîmpachetată, i se șterge finalizarea și intră în coada de azi din Staff — indiferent dacă era în așteptare, împachetată sau avea alt AWB. Singura excepție: aceeași etichetă citită a doua oară pe o comandă împachetată AZI cu același AWB (același PDF citit de 2 ori) — se actualizează doar sursa/lotul, nu se readuce la împachetat. Pentru rândurile deja existente în bază și legate de linii din ciornă, reactivarea se face doar când eticheta a fost citită acum (marcaj pe linie), ca linii învechite din ciornă să nu redeschidă colete deja expediate. (3) „Aplică import” (inclusiv rutina de la 22:00) NU mai trimite singur comenzile în Staff: scăderea stocului nu e un semnal de împachetare; în Staff intră doar comenzile cu AWB asociat sau cele trimise de tine (✓ Inclus / Trimite în Staff); vânzările directe făcute de tine rămân ca înainte. Verificat pe cele 21 de etichete reale: împachetatele azi cu același AWB nu se readuc; comenzile cu 2 etichete (13/21 și 14/21) păstrează ambele AWB-uri. Test: node scripts/awb-known.test.js.',date:'2026-11-26'},
@@ -18529,6 +18544,7 @@ async function openModal(id){
   renderProductPriceHistory(p?.id||null);
   renderSupplierOOSBox(p||null);
   document.getElementById('add-stock-order-btn').disabled=!p?.id;
+  {const b=document.getElementById('ssq-ask-btn');if(b)b.disabled=!p?.id;}
   buildCats('');calcStoc();
   const metaEl=document.getElementById('pe-meta');
   if(metaEl){
@@ -18773,6 +18789,7 @@ function openStaffMsg(){
   document.getElementById('smsg-hist').innerHTML='Se încarcă…';
   document.getElementById('ov-staffmsg').classList.add('on');
   loadStaffMsgHistory();
+  ssqOpen();
 }
 function closeStaffMsg(){document.getElementById('ov-staffmsg').classList.remove('on');}
 function addStaffMsgRow(){smsgDraft.push({text:'',tip:'mesaj'});renderStaffMsgDraft();}
@@ -18848,6 +18865,59 @@ async function loadStaffMsgHistory(){
     box.innerHTML='<div style="color:var(--rd);font-size:17px">Eroare la încărcare — tabela staff_mesaje există în Supabase?</div>';
     console.error('loadStaffMsgHistory error:',e);
   }
+}
+
+// ── ÎNTREABĂ STAFF „Mai avem produsul?” (Update #788) — cerut direct: „să apară produsele setate de noi, deci să avem o secțiune unde
+// setăm produsul și întrebăm dacă mai e”. Stare în setari_app.staff_stock_check (text JSON, fără migrare), scrisă de ambele aplicații:
+// {ask:{<id>:{at,name}}, p:{<id>:{q,before,at,by,name}}}. Admin adaugă în `ask`; Staff (pop-up) răspunde, scrie stocul și mută produsul în `p`.
+const SSQ_KEY='staff_stock_check';let SSQ={ask:{},p:{}};
+function ssqParse(v){let c={};try{c=(typeof v==='string'?JSON.parse(v):v)||{};}catch(e){}return{ask:c.ask&&typeof c.ask==='object'?c.ask:{},p:c.p&&typeof c.p==='object'?c.p:{}};}
+async function ssqLoad(){const rows=await dbGet(`setari_app?key=eq.${SSQ_KEY}&select=value`);SSQ=ssqParse(rows?.[0]?.value);return SSQ;}
+async function ssqSave(mut){
+  const cur=await ssqLoad();mut(cur);
+  const lim=Date.now()-30*86400000;Object.keys(cur.p).forEach(k=>{if(!(Date.parse(cur.p[k]&&cur.p[k].at)>=lim))delete cur.p[k];});
+  const value=JSON.stringify(cur);
+  const upd=await dbPatch(`setari_app?key=eq.${SSQ_KEY}`,{value});
+  if(!upd?.length)await dbPost('setari_app',{key:SSQ_KEY,value});
+  SSQ=cur;
+}
+function ssqThumb(p){const u=p&&(p.img||(Array.isArray(p.images)&&p.images[0]));return u?`<img src="${esc(imgSrc(u))}" onerror="this.outerHTML='<div class=&quot;ssq-ph&quot;>📦</div>'">`:'<div class="ssq-ph">📦</div>';}
+function ssqSearch(v){
+  const box=document.getElementById('ssq-res');if(!box)return;
+  const q=String(v||'').trim().toLowerCase();
+  if(q.length<2){box.innerHTML='';return;}
+  const hits=P.filter(p=>!p.archived&&[p.name,p.sku,p.internalCode,p.ean].some(x=>String(x||'').toLowerCase().includes(q))).slice(0,8);
+  box.innerHTML=hits.length?hits.map(p=>{const on=!!SSQ.ask[p.id];return`<div class="ssq-row">${ssqThumb(p)}<div class="ssq-nm">${esc(p.name||'')}<div class="ssq-mt">${p.sku?'SKU '+esc(p.sku)+' · ':''}stoc ERP ${qty(p)} buc.</div></div>${on?'<span class="ssq-mt">⏳ deja întrebat</span>':`<button class="btn btn-sm btn-acc" onclick="ssqAsk(${p.id})">📦 Întreabă</button>`}</div>`;}).join(''):'<div class="ssq-mt" style="color:var(--t3)">Niciun produs găsit.</div>';
+}
+async function ssqAsk(id){
+  const p=P.find(x=>x.id===id);if(!p)return;
+  try{
+    await ssqSave(c=>{c.ask[id]={at:new Date().toISOString(),name:p.name||''};});
+    toast(`📦 Staff va fi întrebat: „${p.name}”`);
+    const q=document.getElementById('ssq-q');if(q){q.value='';ssqSearch('');}
+    ssqRender();
+  }catch(e){toast('Nu am putut salva întrebarea: '+(e.message||e),'err');}
+}
+async function ssqCancel(id){
+  try{await ssqSave(c=>{delete c.ask[id];});ssqRender();}catch(e){toast('Nu am putut anula: '+(e.message||e),'err');}
+}
+function ssqWhen(t){return t?new Date(t).toLocaleString('ro-RO',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';}
+function ssqRender(){
+  const box=document.getElementById('ssq-list');if(!box)return;
+  const ask=Object.entries(SSQ.ask).sort((a,b)=>String(a[1].at).localeCompare(String(b[1].at)));
+  const ans=Object.entries(SSQ.p).filter(([,a])=>a&&a.asked).sort((a,b)=>String(b[1].at).localeCompare(String(a[1].at))).slice(0,20);
+  const row=(id,inner,btn)=>{const p=P.find(x=>String(x.id)===String(id));return`<div class="ssq-row">${ssqThumb(p)}<div class="ssq-nm">${inner(p)}</div>${btn||''}</div>`;};
+  box.innerHTML=`<div class="ssq-hd">⏳ De răspuns pe Staff (${ask.length})</div>${ask.length?ask.map(([id,a])=>row(id,p=>`${esc(p?.name||a.name||'Produs')}<div class="ssq-mt">întrebat ${esc(ssqWhen(a.at))} · stoc ERP ${p?qty(p):'?'} buc.</div>`,`<button class="btn btn-sm" onclick="ssqCancel(${Number(id)})" title="Nu mai întreba">✕</button>`)).join(''):'<div class="ssq-mt" style="color:var(--t3)">Nicio întrebare în așteptare.</div>'}
+  ${ans.length?`<div class="ssq-hd">✓ Răspunsuri (ultimele 30 de zile)</div>${ans.map(([id,a])=>row(id,p=>`${esc(p?.name||a.name||'Produs')}<div class="ssq-mt">${Number(a.q)>0?`<b style="color:var(--gr)">Da — ${Number(a.q)} buc.</b>`:'<b style="color:var(--rd)">Nu — stoc 0</b>'}${a.before!=null&&Number(a.before)!==Number(a.q)?` · era ${Number(a.before)} în ERP`:''} · ${esc(ssqWhen(a.at))}${a.by?' · '+esc(a.by):''}</div>`)).join('')}`:''}`;
+}
+async function ssqOpen(){
+  const box=document.getElementById('ssq-list');if(box)box.innerHTML='Se încarcă…';
+  try{await ssqLoad();ssqRender();}catch(e){if(box)box.innerHTML='<div style="color:var(--rd)">Nu am putut încărca întrebările.</div>';}
+}
+// Din fișa produsului: „📦 Întreabă Staff dacă mai e”.
+async function ssqAskFromProduct(){
+  if(!editId){toast('Salvează întâi produsul','err');return;}
+  await ssqAsk(editId);
 }
 
 async function bulkAddStock(){

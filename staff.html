@@ -308,6 +308,9 @@ button{cursor:pointer}
 .stockq-qty-btn:active,.stockq-yn button:active{opacity:.75}
 .stockq-yn button:disabled,.stockq-qty-btn:disabled{opacity:.5}
 .stockq-overlay .msg-modal-min{width:100%}
+.stockq-other{display:flex;gap:10px;margin-bottom:14px}
+.stockq-other input{flex:1;min-width:0;padding:14px;border:2px solid var(--b2);border-radius:var(--r2);font-size:22px;font-weight:700;text-align:center}
+.stockq-other .stockq-qty-btn{flex:0 0 96px;min-height:60px;font-size:22px}
 .stockq-foot{font-size:16px;color:var(--t3);text-align:center;margin:4px 0 10px}
 .msg-modal{background:var(--glass-strong);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-bd);border-radius:var(--r3);box-shadow:0 20px 60px rgba(16,24,40,.25);width:100%;max-width:560px;max-height:88vh;overflow-y:auto;padding:26px}
 .msg-modal-title{font-size:27px;font-weight:800;margin-bottom:16px;display:flex;align-items:center;gap:8px}
@@ -655,7 +658,8 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
-  {n:451,date:'02.12.2026',text:'📦 Verificare stoc: apare singur un pop-up „Avem produsul acesta?”, cu poza, pentru produsele care în ERP mai au 1-2 bucăți. „✗ Nu” pune stocul pe 0; „✓ Da” te întreabă câte bucăți sunt (1 / 2 / 3) și setează exact atât. Câte un produs, pe rând. Nu întreabă de produsele aflate într-o comandă încă neîmpachetată (bucata e încă pe raft). Un produs confirmat nu mai e întrebat cât timp stocul rămâne același (cel mult 30 de zile). „Mai târziu” amână întrebările 3 ore pe tableta asta.'},
+  {n:452,date:'02.12.2026',text:'📦 Verificare stoc — acum întreabă DOAR de produsele alese de Admin (nu mai întreabă singur de toate produsele cu stoc 1-2). Pop-up-ul „Avem produsul acesta?”, cu poza, apare singur în cel mult 30 de secunde după ce Admin pune întrebarea, fără să miște coada. „✗ Nu” → stoc 0; „✓ Da” → 1 / 2 / 3 sau „Alt număr”, iar stocul se setează exact. Răspunsul ajunge imediat în Admin. Dacă produsul e într-o comandă încă neîmpachetată, întrebarea apare după ce o împachetezi.'},
+  {n:451,date:'02.12.2026',text:'📦 Verificare stoc: apare singur un pop-up „Avem produsul acesta?”, cu poza, pentru produsele care în ERP mai au 1-2 bucăți (înlocuit de #452). „✗ Nu” pune stocul pe 0; „✓ Da” te întreabă câte bucăți sunt (1 / 2 / 3) și setează exact atât. Câte un produs, pe rând. Nu întreabă de produsele aflate într-o comandă încă neîmpachetată (bucata e încă pe raft). Un produs confirmat nu mai e întrebat cât timp stocul rămâne același (cel mult 30 de zile). „Mai târziu” amână întrebările 3 ore pe tableta asta.'},
   {n:450,date:'25.11.2026',text:'Sus, deasupra tab-urilor, ai un rând cu curierii care ridică și câte AWB-uri are fiecare azi: Cargus · FAN Courier · DPD · Sameday (cu „gata/total” — câte sunt deja împachetate). Ceilalți curieri se adună la unul dintre ei: easybox și eMAG Courier la Sameday; BoxNow, ACS și ELTA la FAN; „ACS / DPD GR” la DPD. Ce nu ridică niciunul (ex. GLS) apare separat, ca „Alt curier”. Apăsarea pe un curier tot marchează „a venit” (✓ ora), ca înainte. Nu se numără comenzile din „În așteptare”.'},
   {n:449,date:'25.11.2026',text:'Comenzile cu AWB apar în Staff și când Admin n-a asociat încă un produs din stoc: se văd cu DENUMIREA OFICIALĂ de pe site (titlul din eMAG/Trendyol) și cu mențiunea „🏷 Denumirea de pe site — produs neasociat în Admin”. Împachetezi normal; stocul se scade abia după ce Admin alege produsul.'},
   {n:448,date:'25.11.2026',text:'Butonul „🔍 Căutare” e acum al treilea în bara de sus, imediat după „Împachetare” și „În așteptare” (înainte era după „Finalizate azi”).'},
@@ -2512,48 +2516,48 @@ async function saveStaffStock(){
   renderMain(true);
 }
 
-/* ── Verificare stoc mic (Staff #451) — cerut direct: „să apară ca un pop-up o întrebare: avem produsul acesta? (cu poza);
-   dacă apasă Nu și avem stoc 1-2, să devină 0; dacă apasă Da, să seteze câte bucăți: 1/2/3”.
-   Întrebarea apare singură, câte un produs, pentru produsele active cu stoc ERP 1-2. Nu întreabă de un produs aflat într-o
-   comandă neîmpachetată din coadă (bucata e încă pe raft, deși ERP a scăzut-o → răspunsul ar fi înșelător). Răspunsurile se
-   țin în setari_app.staff_stock_check {p:{<id>:{q,at,by}}} (partajat între tablete): produsul nu mai e întrebat cât timp
-   stocul rămâne cel confirmat (max. 30 de zile). „Mai târziu” amână întrebările 3 ore, doar pe tableta asta. */
+/* ── Verificare stoc (Staff #451, #452) — cerut direct: „pop-up: avem produsul acesta? (cu poza); Nu → stoc 0; Da → câte bucăți: 1/2/3”,
+   apoi: „să apară produsele setate de noi — o secțiune unde setăm produsul și întrebăm dacă mai e”. Admin alege produsele (📨 → „Întreabă
+   dacă mai avem produsul” sau din fișa produsului); starea e în setari_app.staff_stock_check {ask:{<id>:{at,name}}, p:{<id>:{q,before,at,by,name,asked}}},
+   partajată între tablete. Pop-up-ul apare singur (verificare la 30 s, fără să miște coada), câte un produs. Un produs aflat într-o comandă
+   neîmpachetată din coadă e amânat până la împachetare (bucata e încă pe raft, deși ERP a scăzut-o → răspunsul ar fi înșelător).
+   Răspunsul scrie stocul (staffSetStock) și scoate produsul din `ask`. „Mai târziu” amână 3 ore, doar pe tableta asta; o întrebare NOUĂ de la Admin
+   anulează amânarea. */
 const STOCKQ_KEY='staff_stock_check',STOCKQ_SNOOZE_KEY='sm6_staff_stockq_snooze',STOCKQ_SNOOZE_MS=3*3600000,STOCKQ_TTL_MS=30*86400000;
-let STOCKQ={},stockqBusy=false,stockqStep='ask',stockqId=null;
+let STOCKQ={ask:{},p:{}},stockqBusy=false,stockqStep='ask',stockqId=null;
+function stockqParse(v){let c={};try{c=(typeof v==='string'?JSON.parse(v):v)||{};}catch(e){}return{ask:c.ask&&typeof c.ask==='object'?c.ask:{},p:c.p&&typeof c.p==='object'?c.p:{}};}
 function stockqBusyProductIds(orders){
   const s=new Set();
   (orders||[]).forEach(o=>{if(!o.finalized)(o.lines||[]).forEach(l=>{if(l.produs_id)s.add(l.produs_id);});});
   return s;
 }
-function stockqCandidates(products,answers,busyIds,now){
-  const t=now||Date.now();
-  return(products||[]).filter(p=>{
-    if(!p||p.archived)return false;
-    const q=staffStockQty(p);if(q<1||q>2)return false;
-    if(busyIds&&busyIds.has(p.id))return false;
-    const a=answers&&answers[p.id];
-    return!(a&&Number(a.q)===q&&t-Date.parse(a.at)<STOCKQ_TTL_MS);
-  }).sort((a,b)=>staffStockQty(a)-staffStockQty(b)||String(a.name||'').localeCompare(String(b.name||''),'ro'));
+// Doar produsele cerute de Admin, în ordinea în care au fost cerute.
+function stockqCandidates(products,state,busyIds){
+  const ask=(state&&state.ask)||{};
+  return Object.keys(ask).sort((a,b)=>String(ask[a].at||'').localeCompare(String(ask[b].at||''))).map(id=>(products||[]).find(p=>String(p.id)===String(id))).filter(p=>p&&!p.archived&&!(busyIds&&busyIds.has(p.id)));
 }
 async function loadStockCheck(){
-  try{
-    const rows=await sb('GET',`setari_app?key=eq.${STOCKQ_KEY}&select=value`);
-    const v=rows?.[0]?.value,cur=(typeof v==='string'?JSON.parse(v):v)||{};
-    STOCKQ=cur.p&&typeof cur.p==='object'?cur.p:{};
-  }catch(e){console.warn('staff_stock_check:',e);}
+  try{const rows=await sb('GET',`setari_app?key=eq.${STOCKQ_KEY}&select=value`);STOCKQ=stockqParse(rows?.[0]?.value);}
+  catch(e){console.warn('staff_stock_check:',e);}
 }
-async function saveStockCheck(id,q){
+async function saveStockCheck(id,q,before,name){
   const rows=await sb('GET',`setari_app?key=eq.${STOCKQ_KEY}&select=value`);
-  let cur={};try{const v=rows?.[0]?.value;cur=(typeof v==='string'?JSON.parse(v):v)||{};}catch(e){}
-  const p=cur.p&&typeof cur.p==='object'?{...cur.p}:{};
-  p[id]={q,at:new Date().toISOString(),by:staffName||''};
-  const lim=Date.now()-STOCKQ_TTL_MS;Object.keys(p).forEach(k=>{if(!(Date.parse(p[k]&&p[k].at)>=lim))delete p[k];});
-  const val=JSON.stringify({p});
+  const cur=stockqParse(rows?.[0]?.value);
+  delete cur.ask[id];
+  cur.p[id]={q,before,at:new Date().toISOString(),by:staffName||'',name:name||'',asked:true};
+  const lim=Date.now()-STOCKQ_TTL_MS;Object.keys(cur.p).forEach(k=>{if(!(Date.parse(cur.p[k]&&cur.p[k].at)>=lim))delete cur.p[k];});
+  const val=JSON.stringify(cur);
   const upd=await sb('PATCH',`setari_app?key=eq.${STOCKQ_KEY}`,{value:val});
   if(!upd?.length)await sb('POST','setari_app',{key:STOCKQ_KEY,value:val});
-  STOCKQ=p;
+  STOCKQ=cur;
 }
-function stockqSnoozed(){try{return Date.now()<Number(localStorage.getItem(STOCKQ_SNOOZE_KEY)||0);}catch(e){return false;}}
+function stockqSnoozed(){
+  try{
+    const until=Number(localStorage.getItem(STOCKQ_SNOOZE_KEY)||0);if(Date.now()>=until)return false;
+    const from=until-STOCKQ_SNOOZE_MS;   // o întrebare pusă de Admin DUPĂ „Mai târziu” se arată oricum
+    return!Object.values(STOCKQ.ask||{}).some(a=>Date.parse(a&&a.at)>from);
+  }catch(e){return false;}
+}
 function stockqList(){return stockqCandidates(PRODUSE,STOCKQ,stockqBusyProductIds(ORDERS));}
 function stockqClose(){document.getElementById('stockq-overlay').classList.remove('on');stockqId=null;stockqStep='ask';}
 // Se deschide singură doar când ecranul e liber (fără mesaje de la Admin, fără sheet deschis, fără tastare).
@@ -2563,6 +2567,10 @@ function maybeShowStockQ(){
   const tag=document.activeElement?.tagName;if(tag==='INPUT'||tag==='TEXTAREA')return;
   if(!stockqList().length)return;
   stockqStep='ask';stockqId=null;renderStockQ();
+}
+async function pollStockQ(){
+  if(document.hidden||stockqBusy||document.getElementById('stockq-overlay')?.classList.contains('on'))return;
+  await loadStockCheck();maybeShowStockQ();
 }
 function renderStockQ(){
   const ov=document.getElementById('stockq-overlay'),box=document.getElementById('stockq-body');
@@ -2578,6 +2586,7 @@ function renderStockQ(){
   const body=stockqStep==='qty'
     ?`<div class="stockq-q">Câte bucăți avem?</div>
       <div class="stockq-qty">${[1,2,3].map(n=>`<button type="button" class="stockq-qty-btn" ${dis} onclick="stockqAnswer(${n})">${n}</button>`).join('')}</div>
+      <div class="stockq-other"><input type="text" inputmode="numeric" id="stockq-other" placeholder="Alt număr" onkeydown="if(event.key==='Enter')stockqAnswerOther()"><button type="button" class="stockq-qty-btn" ${dis} onclick="stockqAnswerOther()">OK</button></div>
       <button type="button" class="sheet-close" ${dis} onclick="stockqStep='ask';renderStockQ()">← Înapoi</button>`
     :`<div class="stockq-q">Avem produsul acesta?</div>
       <div class="stockq-yn"><button type="button" class="stockq-no" ${dis} onclick="stockqAnswer(0)">✗ Nu</button><button type="button" class="stockq-yes" ${dis} onclick="stockqStep='qty';renderStockQ()">✓ Da</button></div>`;
@@ -2586,13 +2595,18 @@ function renderStockQ(){
     <button type="button" class="msg-modal-min" ${dis} onclick="stockqLater()">Mai târziu</button>`;
   ov.classList.add('on');
 }
+function stockqAnswerOther(){
+  const n=Number(String(document.getElementById('stockq-other')?.value||'').trim().replace(',','.'));
+  if(!Number.isInteger(n)||n<1){showToast('Scrie un număr de bucăți (1 sau mai mare)');return;}
+  stockqAnswer(n);
+}
 async function stockqAnswer(target){
   if(stockqBusy)return;
   const p=findProdus(stockqId);if(!p){renderStockQ();return;}
   stockqBusy=true;renderStockQ();
   try{
-    await staffSetStock(p,target,'Verificare stoc Staff');
-    await saveStockCheck(p.id,target).catch(e=>console.warn('staff_stock_check:',e));
+    const {before}=await staffSetStock(p,target,'Verificare stoc Staff');
+    await saveStockCheck(p.id,target,before,p.name||'').catch(e=>console.warn('staff_stock_check:',e));
     showToast(target?`✓ ${p.name||'Produs'}: stoc ${target} buc.`:`✓ ${p.name||'Produs'}: stoc 0`);
   }catch(e){console.error(e);showToast('Eroare la salvarea stocului — încearcă din nou');}
   stockqBusy=false;stockqStep='ask';stockqId=null;
@@ -2603,6 +2617,7 @@ function stockqLater(){
   try{localStorage.setItem(STOCKQ_SNOOZE_KEY,String(Date.now()+STOCKQ_SNOOZE_MS));}catch(e){}
   stockqClose();showToast('Te întreb din nou peste 3 ore');
 }
+setInterval(pollStockQ,30000);
 
 /* ── Retururi (cerut direct — „simplu și rapid, ce s-a întors să intre în stoc") ── */
 // Design ales explicit, discutat direct: FĂRĂ legătură cu vânzarea/Jurnalul original — mai rapid
