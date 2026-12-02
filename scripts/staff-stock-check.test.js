@@ -7,7 +7,7 @@ const grabFn=n=>{let i=src.indexOf('async function '+n+'(');if(i<0)i=src.indexOf
 const grabConst=n=>{const i=src.indexOf('const '+n+'=');if(i<0)throw new Error('lipsește '+n);return src.slice(i,src.indexOf(';\n',i)+2);};
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 
-const fns=['staffStockQty','staffSetStock','stockqParse','stockqBusyProductIds','stockqCandidates','loadStockCheck','saveStockCheck','stockqSnoozed','stockqList','stockqClose','maybeShowStockQ','pollStockQ','renderStockQ','stockqAnswerOther','stockqAnswer','stockqLater','findProdus'];
+const fns=['platformLabel','stockqReservedFor','staffStockQty','staffSetStock','stockqParse','stockqBusyProductIds','stockqCandidates','loadStockCheck','saveStockCheck','stockqSnoozed','stockqList','stockqClose','maybeShowStockQ','pollStockQ','renderStockQ','stockqAnswerOther','stockqAnswer','stockqLater','findProdus'];
 const code=grabConst('STOCKQ_KEY')+'let STOCKQ={ask:{},p:{}},stockqBusy=false,stockqStep="ask",stockqId=null;\n'+fns.map(grabFn).join('\n')+
   ';return{stockqBusyProductIds,stockqCandidates,maybeShowStockQ,pollStockQ,renderStockQ,stockqAnswer,stockqAnswerOther,stockqLater,get stockqStep(){return stockqStep},set stockqStep(v){stockqStep=v},get stockqId(){return stockqId}}';
 // partea din Admin (index.html)
@@ -33,7 +33,7 @@ async function main(){
   const P=(id,b,s,o={})=>({id,name:'Produs '+id,bought:b,sold:s,archived:false,...o});
   db.produse=[P(1,10,9),P(2,5,3),P(3,20,8),P(4,2,2),P(5,6,5,{archived:true}),P(7,8,7)];
   ctx.PRODUSE.push(...db.produse.map(p=>({...p})));
-  ctx.ORDERS.push({finalized:false,lines:[{produs_id:7}]},{finalized:true,lines:[{produs_id:2}]});
+  ctx.ORDERS.push({finalized:false,platforma:'emag',comandaId:'1028087264',lines:[{produs_id:7,cantitate:1}]},{finalized:true,lines:[{produs_id:2}]});
   // Admin (aceeași bază)
   const actx={dbGet:p=>sb('GET',p),dbPatch:(p,b)=>sb('PATCH',p,b),dbPost:(t,b)=>sb('POST',t,b),P:ctx.PRODUSE,esc:s=>String(s),imgSrc:u=>u,qty:p=>Math.max(0,p.bought-p.sold),toast:()=>{},document};
   const adm=new Function(...Object.keys(actx),acode)(...Object.values(actx));
@@ -51,13 +51,13 @@ async function main(){
   console.log('\n— Cine e întrebat pe Staff —');
   const busy=api.stockqBusyProductIds(ctx.ORDERS);
   const st=JSON.parse(db.setari.staff_stock_check);
-  eq('doar produsele cerute, în ordinea cererii; fără arhivate și fără cele din comenzi neîmpachetate (7)',api.stockqCandidates(ctx.PRODUSE,st,busy).map(p=>p.id),[3,1]);
+  eq('doar produsele cerute, în ordinea cererii, fără arhivate; 7 (în comandă neîmpachetată) e întrebat și el',api.stockqCandidates(ctx.PRODUSE,st).map(p=>p.id),[3,1,7]);
   eq('un produs necerut cu stoc 1-2 (2) NU e întrebat',api.stockqCandidates(ctx.PRODUSE,{ask:{},p:{}},busy).length,0);
 
   console.log('\n— Pop-up (apare singur, fără reîncărcare) —');
   await api.pollStockQ();
   eq('se deschide pe primul produs cerut (3)',[el('stockq-overlay').classList.contains('on'),api.stockqId],[true,3]);
-  eq('poza, întrebarea, Nu/Da',['data-p="3"','Avem produsul acesta?','✗ Nu','✓ Da','Mai sunt 1 produse'].map(t=>el('stockq-body').innerHTML.includes(t)),[true,true,true,true,true]);
+  eq('poza, întrebarea, Nu/Da',['data-p="3"','Avem produsul acesta?','✗ Nu','✓ Da','Mai sunt 2 produse'].map(t=>el('stockq-body').innerHTML.includes(t)),[true,true,true,true,true]);
 
   console.log('\n— „Da” → alt număr —');
   api.stockqStep='qty';api.renderStockQ();
@@ -75,10 +75,12 @@ async function main(){
   await api.stockqAnswer(0);
   const p1=db.produse.find(p=>p.id===1);
   eq('produs 1: stoc 0',p1.bought-p1.sold,0);
+  eq('urmează 7, cu avertismentul comenzii neîmpachetate',[api.stockqId,el('stockq-body').innerHTML.includes('eMAG #1028087264'),el('stockq-body').innerHTML.includes('Numără FĂRĂ ea')],[7,true,true]);
+  await api.stockqAnswer(0);
   eq('nu mai e nimic de întrebat → închis',el('stockq-overlay').classList.contains('on'),false);
   await adm.ssqCancel(5);
   adm.ssqRender();const h=el('ssq-list').innerHTML;
-  eq('Admin: rămâne doar 7 în așteptare; răspunsurile Da 7 buc. (era 12) și Nu',[h.includes('De răspuns pe Staff (1)'),h.includes('Da — 7 buc.'),h.includes('era 12 în ERP'),h.includes('Nu — stoc 0')],[true,true,true,true]);
+  eq('Admin: nimic în așteptare; răspunsurile Da 7 buc. (era 12) și Nu',[h.includes('De răspuns pe Staff (0)'),h.includes('Da — 7 buc.'),h.includes('era 12 în ERP'),h.includes('Nu — stoc 0')],[true,true,true,true]);
 
   console.log('\n— „Da, 1/2/3” + vânzare între timp —');
   await adm.ssqAsk(2);db.produse.find(p=>p.id===2).sold=4;   // ERP local 2, real 1

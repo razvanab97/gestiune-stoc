@@ -311,6 +311,7 @@ button{cursor:pointer}
 .stockq-other{display:flex;gap:10px;margin-bottom:14px}
 .stockq-other input{flex:1;min-width:0;padding:14px;border:2px solid var(--b2);border-radius:var(--r2);font-size:22px;font-weight:700;text-align:center}
 .stockq-other .stockq-qty-btn{flex:0 0 96px;min-height:60px;font-size:22px}
+.stockq-warn{background:var(--or-bg,#FFFAEB);border:1px solid var(--or,#F79009);color:var(--t1);border-radius:var(--r2);padding:12px 14px;font-size:17px;line-height:1.4;margin:-4px 0 14px}
 .stockq-foot{font-size:16px;color:var(--t3);text-align:center;margin:4px 0 10px}
 .msg-modal{background:var(--glass-strong);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-bd);border-radius:var(--r3);box-shadow:0 20px 60px rgba(16,24,40,.25);width:100%;max-width:560px;max-height:88vh;overflow-y:auto;padding:26px}
 .msg-modal-title{font-size:27px;font-weight:800;margin-bottom:16px;display:flex;align-items:center;gap:8px}
@@ -658,6 +659,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:453,date:'02.12.2026',text:'📦 Verificare stoc — întrebarea de la Admin apare acum imediat, chiar dacă produsul e într-o comandă încă neîmpachetată (înainte aștepta împachetarea, așa că o comandă rămasă în așteptare o ascundea zile întregi). În acest caz pop-up-ul spune pentru ce comandă e pusă bucata: numără FĂRĂ ea, doar ce rămâne liber pe raft.'},
   {n:452,date:'02.12.2026',text:'📦 Verificare stoc — acum întreabă DOAR de produsele alese de Admin (nu mai întreabă singur de toate produsele cu stoc 1-2). Pop-up-ul „Avem produsul acesta?”, cu poza, apare singur în cel mult 30 de secunde după ce Admin pune întrebarea, fără să miște coada. „✗ Nu” → stoc 0; „✓ Da” → 1 / 2 / 3 sau „Alt număr”, iar stocul se setează exact. Răspunsul ajunge imediat în Admin. Dacă produsul e într-o comandă încă neîmpachetată, întrebarea apare după ce o împachetezi.'},
   {n:451,date:'02.12.2026',text:'📦 Verificare stoc: apare singur un pop-up „Avem produsul acesta?”, cu poza, pentru produsele care în ERP mai au 1-2 bucăți (înlocuit de #452). „✗ Nu” pune stocul pe 0; „✓ Da” te întreabă câte bucăți sunt (1 / 2 / 3) și setează exact atât. Câte un produs, pe rând. Nu întreabă de produsele aflate într-o comandă încă neîmpachetată (bucata e încă pe raft). Un produs confirmat nu mai e întrebat cât timp stocul rămâne același (cel mult 30 de zile). „Mai târziu” amână întrebările 3 ore pe tableta asta.'},
   {n:450,date:'25.11.2026',text:'Sus, deasupra tab-urilor, ai un rând cu curierii care ridică și câte AWB-uri are fiecare azi: Cargus · FAN Courier · DPD · Sameday (cu „gata/total” — câte sunt deja împachetate). Ceilalți curieri se adună la unul dintre ei: easybox și eMAG Courier la Sameday; BoxNow, ACS și ELTA la FAN; „ACS / DPD GR” la DPD. Ce nu ridică niciunul (ex. GLS) apare separat, ca „Alt curier”. Apăsarea pe un curier tot marchează „a venit” (✓ ora), ca înainte. Nu se numără comenzile din „În așteptare”.'},
@@ -2520,21 +2522,28 @@ async function saveStaffStock(){
    apoi: „să apară produsele setate de noi — o secțiune unde setăm produsul și întrebăm dacă mai e”. Admin alege produsele (📨 → „Întreabă
    dacă mai avem produsul” sau din fișa produsului); starea e în setari_app.staff_stock_check {ask:{<id>:{at,name}}, p:{<id>:{q,before,at,by,name,asked}}},
    partajată între tablete. Pop-up-ul apare singur (verificare la 30 s, fără să miște coada), câte un produs. Un produs aflat într-o comandă
-   neîmpachetată din coadă e amânat până la împachetare (bucata e încă pe raft, deși ERP a scăzut-o → răspunsul ar fi înșelător).
+   neîmpachetată din coadă e întrebat imediat, cu avertismentul „numără FĂRĂ bucățile puse pentru comandă” (ERP le-a scăzut deja).
    Răspunsul scrie stocul (staffSetStock) și scoate produsul din `ask`. „Mai târziu” amână 3 ore, doar pe tableta asta; o întrebare NOUĂ de la Admin
    anulează amânarea. */
 const STOCKQ_KEY='staff_stock_check',STOCKQ_SNOOZE_KEY='sm6_staff_stockq_snooze',STOCKQ_SNOOZE_MS=3*3600000,STOCKQ_TTL_MS=30*86400000;
 let STOCKQ={ask:{},p:{}},stockqBusy=false,stockqStep='ask',stockqId=null;
 function stockqParse(v){let c={};try{c=(typeof v==='string'?JSON.parse(v):v)||{};}catch(e){}return{ask:c.ask&&typeof c.ask==='object'?c.ask:{},p:c.p&&typeof c.p==='object'?c.p:{}};}
+// Comenzile neîmpachetate din coadă care conțin produsul — bucățile lor sunt încă pe raft, dar ERP le-a scăzut deja.
+function stockqReservedFor(orders,pid){
+  const out=[];
+  (orders||[]).forEach(o=>{if(o.finalized)return;const n=(o.lines||[]).filter(l=>l.produs_id===pid).reduce((t,l)=>t+(Number(l.cantitate)||0),0);if(n>0)out.push({label:platformLabel(o.platforma)+(o.comandaId?' #'+o.comandaId:'')+(o.clientNume?' · '+o.clientNume:''),n});});
+  return out;
+}
 function stockqBusyProductIds(orders){
   const s=new Set();
   (orders||[]).forEach(o=>{if(!o.finalized)(o.lines||[]).forEach(l=>{if(l.produs_id)s.add(l.produs_id);});});
   return s;
 }
-// Doar produsele cerute de Admin, în ordinea în care au fost cerute.
+// Doar produsele cerute de Admin, în ordinea în care au fost cerute — imediat, chiar dacă produsul e într-o comandă neîmpachetată
+// (#453: amânarea tăcută „până la împachetare” ascundea întrebarea zile întregi); atunci pop-up-ul arată avertismentul de mai jos.
 function stockqCandidates(products,state,busyIds){
   const ask=(state&&state.ask)||{};
-  return Object.keys(ask).sort((a,b)=>String(ask[a].at||'').localeCompare(String(ask[b].at||''))).map(id=>(products||[]).find(p=>String(p.id)===String(id))).filter(p=>p&&!p.archived&&!(busyIds&&busyIds.has(p.id)));
+  return Object.keys(ask).sort((a,b)=>String(ask[a].at||'').localeCompare(String(ask[b].at||''))).map(id=>(products||[]).find(p=>String(p.id)===String(id))).filter(p=>p&&!p.archived);
 }
 async function loadStockCheck(){
   try{const rows=await sb('GET',`setari_app?key=eq.${STOCKQ_KEY}&select=value`);STOCKQ=stockqParse(rows?.[0]?.value);}
@@ -2558,7 +2567,7 @@ function stockqSnoozed(){
     return!Object.values(STOCKQ.ask||{}).some(a=>Date.parse(a&&a.at)>from);
   }catch(e){return false;}
 }
-function stockqList(){return stockqCandidates(PRODUSE,STOCKQ,stockqBusyProductIds(ORDERS));}
+function stockqList(){return stockqCandidates(PRODUSE,STOCKQ);}
 function stockqClose(){document.getElementById('stockq-overlay').classList.remove('on');stockqId=null;stockqStep='ask';}
 // Se deschide singură doar când ecranul e liber (fără mesaje de la Admin, fără sheet deschis, fără tastare).
 function maybeShowStockQ(){
@@ -2579,9 +2588,10 @@ function renderStockQ(){
   if(!p){p=list[0];stockqStep='ask';}
   if(!p){stockqClose();return;}
   stockqId=p.id;
-  const cur=staffStockQty(p),rest=list.length-1;
+  const cur=staffStockQty(p),rest=list.length-1,res=stockqReservedFor(ORDERS,p.id),resN=res.reduce((t,r)=>t+r.n,0);
+  const warn=resN?`<div class="stockq-warn">⚠ ${resN} buc. ${resN===1?'e pusă':'sunt puse'} pentru ${res.length===1?'comanda':'comenzile'} încă neîmpachetate: ${res.map(r=>esc(r.label)+(r.n>1?' ('+r.n+' buc.)':'')).join(', ')}.<br><b>Numără FĂRĂ ${resN===1?'ea':'ele'}</b> — doar ce rămâne liber pe raft.</div>`:'';
   const head=`<div class="msg-modal-title">📦 Verificare stoc</div>
-    <div class="stockq-prod">${productCarouselHtml(p,'stockq-img','stockq-img-ph')}<div class="stockq-name">${esc(p.name||'Produs fără nume')}</div><div class="stockq-meta">${p.sku?'SKU '+esc(p.sku)+' · ':''}În ERP: <b>${cur} buc.</b></div></div>`;
+    <div class="stockq-prod">${productCarouselHtml(p,'stockq-img','stockq-img-ph')}<div class="stockq-name">${esc(p.name||'Produs fără nume')}</div><div class="stockq-meta">${p.sku?'SKU '+esc(p.sku)+' · ':''}În ERP: <b>${cur} buc.</b></div></div>${warn}`;
   const dis=stockqBusy?'disabled':'';
   const body=stockqStep==='qty'
     ?`<div class="stockq-q">Câte bucăți avem?</div>
