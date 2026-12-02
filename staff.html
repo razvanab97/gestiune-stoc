@@ -80,6 +80,8 @@ button{cursor:pointer}
 .pc-main{display:flex;align-items:center;gap:12px}.pc-main .list-item-main{flex:1;min-width:0}
 .pc-nm{font-weight:700;font-size:18px;line-height:1.25;overflow-wrap:anywhere}
 .pc-cnt{display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0;text-align:right}.pc-cnt b{font-family:var(--mono);font-size:30px;line-height:1;color:var(--acc)}.pc-cnt b.ok{color:var(--gr)}.pc-cnt small{font-size:12px;font-weight:600;color:var(--t3);white-space:nowrap}.pc-cnt .pc-minus{color:var(--gr)}
+.pc-cnt b.tot{color:var(--t1)}.pc-cnt .pc-left{color:var(--or)}
+.pc-allhd{display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.04em;padding:0 12px}
 .pc-orders{margin-top:8px;border-top:1px solid var(--b1);padding-top:6px;display:flex;flex-direction:column;gap:4px}
 .pc-ord{font-size:15px;padding:6px 8px;border-radius:8px;background:var(--surf2)}.pc-ord.done{color:var(--gr)}
 .courier-other{flex:1 0 100%;font-size:12px;font-weight:600;color:var(--t3)}
@@ -673,6 +675,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:455,date:'02.12.2026',text:'🧮 Produse → „Toate”: acum vezi toate produsele din comenzile de azi cu NUMĂRUL DE BUCĂȚI (cifra mare = câte bucăți s-au cerut azi), ordonate de la cele mai multe bucăți la cele mai puține (la egalitate, alfabetic). Dedesubt: câte mai trebuie sau „✓ toate gata”. Sus pe listă: totalul de bucăți și de produse. „Mai trebuie” rămâne ca înainte (câte mai trebuie împachetate, scade la fiecare împachetare); „Gata” e ordonat tot după bucăți.'},
   {n:454,date:'02.12.2026',text:'🧮 Pagină nouă „Produse” (după Căutare): centralizatorul produselor din comenzile de azi din Staff — la fel ca rândul cu curierii, dar pe produse. Pe fiecare produs, cifra mare = câte MAI TREBUIE împachetate: scade cu fiecare comandă împachetată (−1, −2, −3…), dedesubt „din N” și câte sunt gata; când e gata tot, apare ✓. Sus: bucăți care mai trebuie, bucăți gata, produse rămase. Filtre „Mai trebuie / Gata / Toate”; apeși pe un produs și vezi comenzile lui (apeși pe o comandă și te duce la ea). Pagina se actualizează singură cât timp e deschisă (când Admin trimite ceva nou și o dată pe minut). Comenzile din „În așteptare” nu sunt numărate, apar doar ca total jos.'},
   {n:453,date:'02.12.2026',text:'📦 Verificare stoc — întrebarea de la Admin apare acum imediat, chiar dacă produsul e într-o comandă încă neîmpachetată (înainte aștepta împachetarea, așa că o comandă rămasă în așteptare o ascundea zile întregi). În acest caz pop-up-ul spune pentru ce comandă e pusă bucata: numără FĂRĂ ea, doar ce rămâne liber pe raft.'},
   {n:452,date:'02.12.2026',text:'📦 Verificare stoc — acum întreabă DOAR de produsele alese de Admin (nu mai întreabă singur de toate produsele cu stoc 1-2). Pop-up-ul „Avem produsul acesta?”, cu poza, apare singur în cel mult 30 de secunde după ce Admin pune întrebarea, fără să miște coada. „✗ Nu” → stoc 0; „✓ Da” → 1 / 2 / 3 sau „Alt număr”, iar stocul se setează exact. Răspunsul ajunge imediat în Admin. Dacă produsul e într-o comandă încă neîmpachetată, întrebarea apare după ce o împachetezi.'},
@@ -1174,21 +1177,27 @@ setInterval(()=>{if(activeTab==='products'&&!document.hidden)refreshProductsTab(
 function renderProductsTab(host){
   const {list,tot,waitingN}=productsCentral(ORDERS);
   const todo=list.filter(x=>x.ready<x.n),done=list.filter(x=>x.ready>=x.n);
-  const shown=prodTabFilter==='done'?done:prodTabFilter==='all'?list:todo;
+  // „Toate” (#455, cerut direct: „să văd toate produsele care au fost în comenzile de astăzi și un număr de bucăți”, „mai cu sens așezate”):
+  // cifra mare = bucățile din comenzile de azi, ordonat după bucăți (cele mai vândute sus), apoi alfabetic; nimic estompat.
+  const all=prodTabFilter==='all',byTotal=(a,b)=>b.n-a.n||String(a.name).localeCompare(String(b.name),'ro');
+  const shown=prodTabFilter==='done'?done.slice().sort(byTotal):all?list.slice().sort(byTotal):todo;
   const fbtn=(f,label,n)=>`<button type="button" class="stock-sort-btn${prodTabFilter===f?' on':''}" onclick="setProdTabFilter('${f}')">${label} (${n})</button>`;
   const when=prodTabLastAt?new Date(prodTabLastAt).toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'}):'';
   const row=x=>{
     const p=x.produsId?findProdus(x.produsId):null,img=p&&p.img?`<img class="list-item-th" src="${esc(imgSrc(p.img))}" onerror="this.outerHTML='<div class=&quot;list-item-th-ph&quot;>📦</div>'">`:'<div class="list-item-th-ph">📦</div>';
     const left=x.n-x.ready,erp=p?staffStockQty(p):null,open=prodTabOpen===x.key;
     const ords=open?`<div class="pc-orders">${x.orders.map(o=>`<div class="pc-ord ${o.done?'done':''}" onclick="event.stopPropagation();jumpToOrder('${esc(o.key)}')">${o.done?'✓':'○'} ${esc(o.label)}${o.client?' · '+esc(o.client):''} · <b>${o.n} buc.</b>${o.done?' · gata':o.awb?'':' · fără AWB'}</div>`).join('')}</div>`:'';
-    return`<div class="pc-item${left?'':' done'}" onclick="toggleProdTabOpen('${esc(x.key)}')">
+    const cnt=all?`<b class="tot">${x.n}</b><small>buc. azi</small><small class="${left?'pc-left':'pc-minus'}">${left?left+' mai trebuie':'✓ toate gata'}</small>`
+      :left?`<b>${left}</b><small>mai trebuie · din ${x.n}</small>${x.ready?`<small class="pc-minus">−${x.ready} împachetate</small>`:''}`:`<b class="ok">✓</b><small>toate ${x.n} gata</small>`;
+    return`<div class="pc-item${left||all?'':' done'}" onclick="toggleProdTabOpen('${esc(x.key)}')">
       <div class="pc-main">${img}<div class="list-item-main"><div class="pc-nm">${esc(p?.name||x.name)}</div><div class="list-item-meta">${x.orders.length} ${x.orders.length===1?'comandă':'comenzi'}${erp!=null?' · stoc ERP '+erp+' buc.':' · produs neasociat'}</div></div>
-      <div class="pc-cnt">${left?`<b>${left}</b><small>mai trebuie · din ${x.n}</small>`:`<b class="ok">✓</b><small>toate ${x.n} gata</small>`}${left&&x.ready?`<small class="pc-minus">−${x.ready} împachetate</small>`:''}</div></div>${ords}</div>`;
+      <div class="pc-cnt">${cnt}</div></div>${ords}</div>`;
   };
   host.innerHTML=`<div class="card pc-card">
     <div class="stock-card-head"><div class="stock-card-title">🧮 Produse în Staff azi</div><div class="stock-card-pos">${when?'actualizat '+when:''}</div></div>
     <div class="pc-kpi"><div class="main"><b>${tot.n-tot.ready}</b><small>buc. mai trebuie</small></div><div><b>${tot.ready}/${tot.n}</b><small>buc. gata</small></div><div><b>${todo.length}/${list.length}</b><small>produse rămase</small></div></div>
     <div class="stock-sort-row">${fbtn('todo','Mai trebuie',todo.length)}${fbtn('done','Gata',done.length)}${fbtn('all','Toate',list.length)}</div>
+    ${all&&list.length?`<div class="pc-allhd"><span>Produs</span><span>${tot.n} buc. în ${list.length} produse</span></div>`:''}
     <div class="pc-list">${shown.length?shown.map(row).join(''):`<div class="empty"><div class="big">🧮</div><div>${list.length?(prodTabFilter==='todo'?'✓ Totul e împachetat.':'Nimic în această listă.'):'Nicio comandă încărcată azi în Staff.'}</div></div>`}</div>
     ${waitingN?`<div class="courier-other" style="margin-top:6px">+ ${waitingN} buc. în „În așteptare” (nu sunt numărate aici)</div>`:''}
     <div class="courier-other" style="margin-top:4px">Apasă pe un produs ca să vezi comenzile lui. Lista se actualizează singură cât timp ești pe această pagină.</div>

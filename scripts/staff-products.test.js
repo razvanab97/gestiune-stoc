@@ -35,5 +35,10 @@ ctx.ORDERS[3].finalized=true;eq('ultima: 0',rola().n-rola().ready,0);
 api.renderProductsTab(host);eq('Rola iese din „Mai trebuie” (rămân Covor, Labubu)',host.innerHTML.includes('Rola haine'),false);
 api.setF('done');api.renderProductsTab(host);eq('… și apare la „Gata” cu ✓ toate 5 gata',host.innerHTML.includes('toate 5 gata'),true);
 api.renderProductsBadge();eq('bulina tab-ului = produse rămase (2)',els['products-badge'].textContent,2);
+api.setF('all');api.renderProductsTab(host);
+{const h=host.innerHTML,iR=h.indexOf('Rola haine'),iC=h.indexOf('>Covor<');
+eq('„Toate”: cifra mare = bucăți azi (Rola 5, Covor 2), antet total',[h.includes('<b class="tot">5</b><small>buc. azi</small>'),h.includes('<b class="tot">2</b>'),h.includes('8 buc. în 3 produse')],[true,true,true]);
+eq('„Toate”: ordonat după bucăți — Rola (5) înaintea Covorului (2), chiar dacă Rola e gata',iR>=0&&iC>iR,true);
+eq('„Toate”: produsul gata nu e estompat și arată „✓ toate gata”; Covor arată „2 mai trebuie”',[h.includes('pc-item done'),h.includes('✓ toate gata'),h.includes('2 mai trebuie')],[false,true,true]);}
 eq('tab-ul e legat în HTML și în renderMain',[/data-tab="products"/.test(src),/activeTab==='products'\)renderProductsTab\(host\)/.test(src)],[true,true]);
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');process.exit(failed?1:0);
