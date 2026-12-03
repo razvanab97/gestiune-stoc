@@ -13,7 +13,7 @@ const code=grabConst('STOCKQ_KEY')+'let STOCKQ={ask:{},p:{},log:[]},stockqBusy=f
 // partea din Admin (index.html)
 const isrc=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const igrab=n=>{let i=isrc.indexOf('async function '+n+'(');if(i<0)i=isrc.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește în index '+n);let d=0,j=isrc.indexOf('{',isrc.indexOf(')',i));for(let k=j;k<isrc.length;k++){if(isrc[k]==='{')d++;else if(isrc[k]==='}'){d--;if(d===0)return isrc.slice(i,k+1);}}};
-const acode="const SSQ_KEY='staff_stock_check';let SSQ={ask:{},p:{},log:[]},SSQ_LOADED=true,SMSG_HIST=[],SMSG_ERR='',smxFilter='all',editId=null;\n"+['ssqParse','ssqLoad','ssqSave','ssqAnswers','ssqThumb','ssqSearch','ssqAsk','ssqCancel','ssqWhen','ssqRender','smxSetFilter','smxHistItems','smxItemHtml','smxRenderHist','ssqProductLine'].map(igrab).join('\n')+';return{ssqAsk,ssqCancel,ssqRender,ssqSearch,smxSetFilter,ssqProductLine,set editId(v){editId=v},set SMSG_HIST(v){SMSG_HIST=v},get SSQ(){return SSQ}}';
+const acode="const PRODUCT_IMAGE_PLACEHOLDER='ph.svg',productImageUrls=new Map(),productImageVersion=p=>p.updatedAt||'';const SSQ_KEY='staff_stock_check';let SSQ={ask:{},p:{},log:[]},SSQ_LOADED=true,SMSG_HIST=[],SMSG_ERR='',smxFilter='all',editId=null;\n"+['productImageTag','ssqParse','ssqLoad','ssqSave','ssqAnswers','ssqThumb','ssqSearch','ssqAsk','ssqCancel','ssqWhen','ssqRender','smxSetFilter','smxHistItems','smxItemHtml','smxRenderHist','ssqProductLine'].map(igrab).join('\n')+';return{ssqAsk,ssqCancel,ssqRender,ssqSearch,smxSetFilter,ssqProductLine,set editId(v){editId=v},set SMSG_HIST(v){SMSG_HIST=v},get SSQ(){return SSQ}}';
 
 async function main(){
   const db={produse:[],setari:{},act:[],cs:[]};
@@ -47,6 +47,7 @@ async function main(){
   adm.ssqRender();eq('Admin: istoricul arată 4 întrebări în așteptare',[(el('smx-hist').innerHTML.match(/Așteaptă răspuns/g)||[]).length,el('smx-chips').innerHTML.includes('În așteptare <span>4</span>')],[4,true]);
   el('ssq-res').innerHTML='';adm.ssqSearch('produs 3');eq('căutarea arată „deja întrebat” pentru un produs cerut',el('ssq-res').innerHTML.includes('deja întrebat'),true);
   adm.ssqSearch('produs 2');eq('… și „Întreabă” pentru unul necerut',el('ssq-res').innerHTML.includes('📦 Întreabă'),true);
+  eq('căutarea folosește poza lazy a produsului (data-product-image), nu un <img> cu lazy-product://',/data-product-image="\d+"/.test(el('ssq-res').innerHTML)&&!el('ssq-res').innerHTML.includes('lazy-product://'),true);
 
   console.log('\n— Cine e întrebat pe Staff —');
   const busy=api.stockqBusyProductIds(ctx.ORDERS);
