@@ -163,7 +163,12 @@ button{cursor:pointer}
 .awb-preview-placeholder{width:56px;height:56px;border-radius:10px;border:1.5px dashed var(--b3);background:var(--surf2);color:var(--t3);font-size:22px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .awb-zoom-overlay{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:270;display:none;align-items:center;justify-content:center;padding:20px}
 .awb-zoom-overlay.on{display:flex}
-.awb-zoom-overlay img{max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.awb-zoom-overlay img{max-width:100%;max-height:calc(100% - 80px);border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.awb-zoom-overlay{flex-direction:column;gap:14px}
+.awb-zoom-bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.awb-zoom-dl,.awb-zoom-x{border:none;border-radius:12px;padding:13px 22px;font-size:18px;font-weight:800;font-family:inherit;cursor:pointer}
+.awb-zoom-dl{background:#fff;color:#111}.awb-zoom-dl:disabled{opacity:.6;cursor:wait}
+.awb-zoom-x{background:rgba(255,255,255,.14);color:#fff}
 .awb-photo-capture-btn{position:absolute;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);width:76px;height:76px;border-radius:50%;background:#fff;border:4px solid rgba(255,255,255,.4);font-size:30px;display:flex;align-items:center;justify-content:center;z-index:2}
 .deadline-badge{font-size:16px;font-weight:700;padding:6px 12px;border-radius:999px;display:inline-block}
 .deadline-ok{color:var(--t3);background:var(--surf2)}
@@ -431,6 +436,10 @@ button{cursor:pointer}
      placeholder, cerut direct, vezi .tmp/grill-me/staff-awb-preview.md). -->
 <div class="awb-zoom-overlay" id="awb-zoom-overlay" onclick="closeAwbPreviewZoom()">
   <img id="awb-zoom-img" src="">
+  <div class="awb-zoom-bar" onclick="event.stopPropagation()">
+    <button type="button" class="awb-zoom-dl" id="awb-zoom-dl" onclick="downloadAwbPreview(this)">⬇ Descarcă AWB</button>
+    <button type="button" class="awb-zoom-x" onclick="closeAwbPreviewZoom()">✕ Închide</button>
+  </div>
 </div>
 <div class="scan-overlay" id="awb-photo-overlay">
   <video class="scan-video" id="awb-photo-video" muted playsinline></video>
@@ -493,7 +502,7 @@ function awbBoxHtml(awb,courier,previewUrl,comandaId,platforma,lot){
   const s=esc(awb),head=s.slice(0,-4),tail=s.slice(-4);
   const lbl=courier?`${esc(courier)} · AWB`:'AWB';
   const previewHtml=previewUrl
-    ?`<img class="awb-preview-thumb" src="${esc(previewUrl)}" data-comanda-id="${esc(comandaId)}" data-platforma="${esc(platforma)}" onclick="event.stopPropagation();openAwbPreviewZoom('${esc(previewUrl)}')" onerror="replaceBrokenAwbPreview(this)">`
+    ?`<img class="awb-preview-thumb" src="${esc(previewUrl)}" data-comanda-id="${esc(comandaId)}" data-platforma="${esc(platforma)}" onclick="event.stopPropagation();openAwbPreviewZoom('${esc(previewUrl)}','${awbDlName(awb,comandaId,platforma)}')" onerror="replaceBrokenAwbPreview(this)">`
     :(comandaId&&platforma?`<button type="button" class="awb-preview-placeholder" onclick="event.stopPropagation();openAwbPreviewCapture('${esc(comandaId)}','${esc(platforma)}')" title="Adaugă poză etichetă">📷</button>`:'');
   // #775: numărul din lot de pe etichetă (ex. „7/43”) — la vedere, ca să găsești repede coletul în stiva de etichete
   const lotHtml=lot?`<div class="awb-lot" title="Numărul coletului în lotul curierului, de pe etichetă">${/^Nr\./.test(lot)?'':'📦 Colet '}<b>${esc(lot)}</b></div>`:'';
@@ -512,9 +521,50 @@ function replaceBrokenAwbPreview(img){
   img.replaceWith(b);
 }
 let awbPhotoStream=null,awbPhotoComandaId='',awbPhotoPlatforma='';
-function openAwbPreviewZoom(url){
+// ⬇ Descarcă AWB (Staff #458) — cerut direct: „cand avem vezi AWB si daca il deschidem, sa avem si buton de descarca AWB ul
+// sa l putem descarca separat sa putem sa l printam". În Staff avem doar poza etichetei (awb_preview_url, randată din PDF-ul
+// original la 700 px lățime) → o punem pe o pagină PDF de 100 mm lățime, cu proporțiile ei (etichetă 10×15 → pagină 10×15).
+let AWB_ZOOM_URL='',AWB_ZOOM_NAME='';
+function awbDlName(awb,comanda,platforma){
+  const clean=s=>String(s||'').trim().replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40);
+  return['AWB',clean(platforma),clean(comanda),clean(awb)].filter(Boolean).join('-');
+}
+let staffPdfLibP=null;
+function ensureStaffPdfLib(){
+  if(window.PDFLib)return Promise.resolve();
+  return staffPdfLibP||(staffPdfLibP=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';s.onload=resolve;s.onerror=()=>{staffPdfLibP=null;reject(new Error('nu s-a putut încărca generatorul de PDF'));};document.head.appendChild(s);}));
+}
+async function awbImageToPdf(blob){
+  const{PDFDocument}=window.PDFLib;
+  let bytes=new Uint8Array(await blob.arrayBuffer());
+  const isJpg=bytes[0]===0xFF&&bytes[1]===0xD8,isPng=bytes[0]===0x89&&bytes[1]===0x50;
+  if(!isJpg&&!isPng){
+    const bmp=await createImageBitmap(blob),c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0);
+    bytes=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer());
+  }
+  const out=await PDFDocument.create();
+  const img=isJpg?await out.embedJpg(bytes):await out.embedPng(bytes);
+  const W=283.46,H=W*img.height/img.width;   // 100 mm
+  out.addPage([W,H]).drawImage(img,{x:0,y:0,width:W,height:H});
+  return out.save();
+}
+async function downloadAwbPreview(btn){
+  if(!AWB_ZOOM_URL)return;
+  const old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='⏳ Pregătesc PDF-ul…';}
+  try{
+    await ensureStaffPdfLib();
+    const resp=await fetch(AWB_ZOOM_URL);if(!resp.ok)throw new Error('poza etichetei nu se poate descărca');
+    const pdf=await awbImageToPdf(await resp.blob());
+    const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+    const a=document.createElement('a');a.href=url;a.download=(AWB_ZOOM_NAME||'AWB-eticheta')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+    showToast('AWB descărcat ✓');
+  }catch(e){showToast('Nu am putut descărca AWB-ul: '+(e.message||e));}
+  finally{if(btn){btn.disabled=false;btn.textContent=old||'⬇ Descarcă AWB';}}
+}
+function openAwbPreviewZoom(url,name){
   const img=document.getElementById('awb-zoom-img');
   if(!img)return;
+  AWB_ZOOM_URL=url;AWB_ZOOM_NAME=name||'';
   img.src=url;
   document.getElementById('awb-zoom-overlay')?.classList.add('on');
 }
@@ -675,6 +725,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:458,date:'03.12.2026',text:'⬇ Când mărești poza etichetei AWB (apeși pe miniatură), jos ai acum butonul „⬇ Descarcă AWB”: descarcă eticheta separat, ca PDF de 10 cm lățime, gata de printat. Fereastra are și buton „✕ Închide”.'},
   {n:457,date:'02.12.2026',text:'📦 Verificarea de stoc: fiecare răspuns („Da, N buc.” / „Nu”) rămâne acum în istoricul din Admin, nu doar ultimul. Când răspunsul pune stocul pe 0, mișcarea e marcată „stoc 0”, ca Admin s-o vadă diferit în notificări.'},
   {n:456,date:'02.12.2026',text:'🔍 Căutarea după AWB găsește comanda și după codul din numele fișierului etichetei. La FAN, eticheta are codul complet al coletului (de ex. 7000188833090001B8123), iar comanda avea salvat doar AWB-ul de bază, așa că ultimele cifre de pe etichetă („8123”) nu găseau nimic. Verificat pe toate cele 64 de AWB-uri de azi (76 de fișiere, 12 dubluri): toate se găsesc după codul întreg și după ultimele 4 cifre.'},
   {n:455,date:'02.12.2026',text:'🧮 Produse → „Toate”: acum vezi toate produsele din comenzile de azi cu NUMĂRUL DE BUCĂȚI (cifra mare = câte bucăți s-au cerut azi), ordonate de la cele mai multe bucăți la cele mai puține (la egalitate, alfabetic). Dedesubt: câte mai trebuie sau „✓ toate gata”. Sus pe listă: totalul de bucăți și de produse. „Mai trebuie” rămâne ca înainte (câte mai trebuie împachetate, scade la fiecare împachetare); „Gata” e ordonat tot după bucăți.'},

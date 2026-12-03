@@ -674,6 +674,8 @@ tr:hover td{background:var(--surf2)}
 .imgzoom-text span::selection{background:rgba(118,87,246,.38);color:transparent}
 .imgzoom-panel{width:370px;max-width:92vw;max-height:90vh;overflow:auto;background:var(--surf);color:var(--t1);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.45);padding:14px 14px 12px;font-size:15px;line-height:1.35}
 .izp-h{font-weight:800;font-size:17px;margin-bottom:3px}
+.izp-dl{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin:0 0 12px;padding:11px 14px;border:none;border-radius:11px;background:var(--acc);color:#fff;font-weight:800;font-size:16px;cursor:pointer;font-family:inherit}
+.izp-dl:hover{filter:brightness(1.08)}.izp-dl:disabled{opacity:.6;cursor:wait}
 .izp-note{font-size:13px;color:var(--t3);margin-bottom:10px}
 .izp-note.warn{color:var(--or);font-weight:600}
 .izp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
@@ -5873,6 +5875,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:801,text:'Etichete AWB — buton „⬇ Descarcă AWB” în fereastra etichetei, cerut direct: „cand avem vezi AWB si daca il deschidem, sa avem si buton de descarca AWB ul sa l putem descarca separat sa putem sa l printam”. Când deschizi o etichetă („👁 Vezi AWB” pe comandă sau miniatura din „Asociază AWB-uri”), sus în panoul din dreapta e acum butonul mare „⬇ Descarcă AWB”: descarcă un PDF cu DOAR această etichetă, numit AWB-platformă-comandă-awb.pdf. Dacă PDF-ul original e disponibil (în memorie sau pe Mac, prin conector), pagina e copiată 1:1 din el — calitatea originală, cea mai bună la print; altfel PDF-ul se face din poza etichetei, pe o pagină de 100 mm lățime cu proporțiile ei (10×15 → 10×15), iar mesajul spune asta. Același buton e și în Staff (Update Staff #458). Nu se scrie nimic în bază. Verificat de 2 ori: sintaxă + testele existente + descărcare în browser pe etichete reale (PDF original și din poză).',date:'2026-12-03'},
   {n:800,text:'UI: „📥 Comenzi furnizor — pe drum” → „Pe produs” e grupată acum pe furnizor (Maxi, Verk…): fiecare furnizor are un antet cu comenzile lui (număr, câte produse, termen) și butoanele „A sosit” / factură / ștergere chiar acolo, apoi produsele lui. Furnizorul cu probleme (produse care nu ajung) stă primul. Culoarea „pe drum” e acum crem/nisip (în loc de turcoaz), iar butoanele și cifrele albastre au devenit neutre.'},
   {n:799,text:'UI: „📥 Comenzi furnizor — pe drum” e mai compactă (carduri, bare, cifre și panoul de sus mai mici; mai multe produse pe rând), iar culoarea „pe drum” nu mai e mov: e turcoaz/cyan, cu dungi care se văd clar lângă negru (bară, cifre +N, total, legendă).'},
   {n:798,text:'Feature: „📥 Comenzi furnizor — pe drum” arată acum și câte bucăți sunt cerute în comenzile deschise pentru fiecare produs pe drum (aceeași sursă ca „Restanțe pe stoc”: comenzile neaplicate + cele raportate „Stoc zero” în Staff). Fiecare produs are o bară de acoperire: verde = stoc acum, violet = pe drum, roșu = lipsă, linia neagră = cât cer comenzile. Sub bară: stoc + drum − comenzi = rămân libere sau lipsesc. Starea: ✓ comenzile au stoc acum · ⏳ acoperite după sosire · ⚠ nu ajunge nici după sosire · ◇ fără comenzi. „🛒 N buc. în M comenzi” deschide lista comenzilor (click → comanda în Comenzi Platforme). Produsele care nu ajung nici după sosire stau primele. Sus: panou cu comenzi, produse, bucăți pe drum, bucăți cerute, câte așteaptă marfa și câte lipsesc. În „Pe comandă”, produsele cu comenzi deschise sunt marcate cu albastru.'},
@@ -28986,20 +28989,78 @@ async function openAwbLabelZoom(src,opts){
   openImgZoom(src,true);
   const ov=document.getElementById('ov-imgzoom'),panel=document.getElementById('imgzoom-panel'),box=document.getElementById('imgzoom-text');
   ov.classList.add('awb');box.innerHTML='';
-  panel.style.display='';panel.innerHTML='<div class="izp-h">📋 Text din etichetă</div><div class="izp-load"><span class="spin"></span> Citesc textul din etichetă…</div>';
+  AWB_ZOOM_CUR={src,opts};
+  panel.style.display='';panel.innerHTML=awbDownloadBtnHtml()+'<div class="izp-h">📋 Text din etichetă</div><div class="izp-load"><span class="spin"></span> Citesc textul din etichetă…</div>';
   const token=++awbZoomToken;
   let res;
   try{res=await awbResolveLabelText(src,opts);}
-  catch(e){if(token===awbZoomToken)panel.innerHTML=`<div class="izp-h">📋 Text din etichetă</div><div class="izp-note warn">Nu am putut citi textul etichetei: ${esc(e.message||String(e))}</div>`;return;}
+  catch(e){if(token===awbZoomToken)panel.innerHTML=awbDownloadBtnHtml()+`<div class="izp-h">📋 Text din etichetă</div><div class="izp-note warn">Nu am putut citi textul etichetei: ${esc(e.message||String(e))}</div>`;return;}
   if(token!==awbZoomToken)return;   // între timp s-a închis sau s-a deschis altă etichetă
-  panel.innerHTML=awbZoomPanelHtml(res.lines,res.source);
+  panel.innerHTML=awbDownloadBtnHtml()+awbZoomPanelHtml(res.lines,res.source);
   if(res.layer){
     box.innerHTML=res.layer.items.map(it=>`<span data-x="${it.x}" data-y="${it.y}" data-w="${it.w}" data-h="${it.h}">${esc(it.s)}</span>`).join('');
     awbLayoutZoomText();
   }
 }
-function awbZoomFromThumb(img,key){const p=AWB_THUMB_P[key];openAwbLabelZoom(img.src,{blob:p&&p._blob,page:p&&p.page,file:p&&p.file});}
-function pcomZoomAwbPreview(id){const r=pcomRowById(id);if(!r||!r.awbPreviewUrl)return;openAwbLabelZoom(r.awbPreviewUrl,{file:r.awbSourceFile,page:r.awbSourcePage});}
+function awbZoomFromThumb(img,key){const p=AWB_THUMB_P[key];openAwbLabelZoom(img.src,{blob:p&&p._blob,page:p&&p.page,file:p&&p.file,name:awbDlName(p&&p.awb,p&&p.comandaId)});}
+function pcomZoomAwbPreview(id){const r=pcomRowById(id);if(!r||!r.awbPreviewUrl)return;openAwbLabelZoom(r.awbPreviewUrl,{file:r.awbSourceFile,page:r.awbSourcePage,name:awbDlName(r.awb,r.comandaId,r.platforma)});}
+// ⬇ DESCARCĂ AWB (Update #801) — cerut direct: „cand avem vezi AWB si daca il deschidem, sa avem si buton de descarca AWB ul sa
+// l putem descarca separat sa putem sa l printam". Din lightbox-ul etichetei se descarcă UN PDF cu doar această etichetă:
+//   1. PDF-ul original e în memorie (Asociază AWB-uri) sau pe Mac (conectorul, awbSourceFile/awbSourcePage) → pagina copiată 1:1
+//      (vector, calitatea originală — cea mai bună la print);
+//   2. altfel → poza etichetei pusă pe o pagină PDF de 100 mm lățime, cu proporțiile ei (etichetă 10×15 → pagină 10×15).
+// Nu scrie nimic în bază.
+let AWB_ZOOM_CUR=null;
+function awbDlName(awb,comanda,platforma){
+  const clean=s=>String(s||'').trim().replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40);
+  return['AWB',clean(platforma),clean(comanda),clean(awb)].filter(Boolean).join('-');
+}
+function awbDownloadBtnHtml(){return'<button type="button" class="izp-dl" onclick="event.stopPropagation();awbDownloadCurrentLabel(this)" title="Descarcă eticheta ca PDF, separat, ca s-o poți printa">⬇ Descarcă AWB</button>';}
+// Bytes PDF cu UN singur PDF original (doar pagina cerută); null dacă nu se poate (nu e PDF, pagină inexistentă).
+async function awbSinglePagePdf(bytes,page){
+  const{PDFDocument}=window.PDFLib;
+  let src;try{src=await PDFDocument.load(bytes,{ignoreEncryption:true});}catch(e){return null;}
+  const n=src.getPageCount(),pg=Number(page)||1;if(pg<1||pg>n)return null;
+  const out=await PDFDocument.create();const[cp]=await out.copyPages(src,[pg-1]);out.addPage(cp);
+  return out.save();
+}
+// Imagine (Blob) → PDF de o pagină, 100 mm lățime, aceeași proporție. JPEG/PNG direct; alt format (webp…) trece prin canvas → PNG.
+async function awbImageToPdf(blob){
+  const{PDFDocument}=window.PDFLib;
+  let bytes=new Uint8Array(await blob.arrayBuffer());
+  const isJpg=bytes[0]===0xFF&&bytes[1]===0xD8,isPng=bytes[0]===0x89&&bytes[1]===0x50;
+  if(!isJpg&&!isPng){
+    const bmp=await createImageBitmap(blob),c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0);
+    bytes=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer());
+  }
+  const out=await PDFDocument.create();
+  const img=isJpg?await out.embedJpg(bytes):await out.embedPng(bytes);
+  const W=283.46,H=W*img.height/img.width;   // 100 mm
+  out.addPage([W,H]).drawImage(img,{x:0,y:0,width:W,height:H});
+  return out.save();
+}
+async function awbDownloadCurrentLabel(btn){
+  const cur=AWB_ZOOM_CUR;if(!cur||!cur.src)return;
+  const old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='⏳ Pregătesc PDF-ul…';}
+  try{
+    await ensureGlsPdfLib();
+    const o=cur.opts||{};let pdf=null,from='';
+    if(o.blob){try{pdf=await awbSinglePagePdf(new Uint8Array(await o.blob.arrayBuffer()),o.page||1);}catch(e){pdf=null;}if(pdf)from='pdf';}
+    if(!pdf&&o.file){
+      try{const data=await localEmagJson('/awb-folder-print',{names:[o.file]},30000);const f=(Array.isArray(data&&data.files)?data.files:[]).find(x=>x.name===o.file);
+        if(f)pdf=await awbSinglePagePdf(Uint8Array.from(atob(f.data),c=>c.charCodeAt(0)),o.page||1);}catch(e){pdf=null;}
+      if(pdf)from='pdf';
+    }
+    if(!pdf){
+      const resp=await fetch(cur.src);if(!resp.ok)throw new Error('poza etichetei nu se poate descărca');
+      pdf=await awbImageToPdf(await resp.blob());from='img';
+    }
+    const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+    const a=document.createElement('a');a.href=url;a.download=(o.name||'AWB-eticheta')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+    toast(from==='pdf'?'AWB descărcat ✓ (PDF-ul original)':'AWB descărcat ✓ (din poza etichetei — PDF-ul original nu e disponibil pe acest dispozitiv)');
+  }catch(e){toast('Nu am putut descărca AWB-ul: '+(e.message||e),'err');}
+  finally{if(btn){btn.disabled=false;btn.textContent=old||'⬇ Descarcă AWB';}}
+}
 async function pasteImgFromClipboard(){
   if(!navigator.clipboard?.read){toast('Browserul nu suportă citirea directă din clipboard — încarcă manual fișierul','err');return;}
   try{
