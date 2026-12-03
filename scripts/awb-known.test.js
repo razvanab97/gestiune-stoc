@@ -91,10 +91,13 @@ sender AB HOMES
   {
     const mkA=(rows)=>{
       const log={patches:[]};
-      const env={PCOM:[],awbReopenedPacked:0,romaniaDayOf:iso=>String(iso||'').slice(0,10),
-        dbGet:async()=>rows,patchAwbWithSource:async(f,b)=>{log.patches.push({f,b});}};
+      const log0={unblock:[]};
+      const env={PCOM:[],STAFF_ISSUES:[],awbReopenedPacked:0,romaniaDayOf:iso=>String(iso||'').slice(0,10),
+        dbGet:async()=>rows,patchAwbWithSource:async(f,b)=>{log.patches.push({f,b});},
+        dbPatch:async(f,b)=>{log.unblock.push({f,b});return rows.filter(r=>r.staff_blocked).map(r=>({id:r.id}));}};
+      log.unblock=log0.unblock;
       const keys=Object.keys(env);
-      const code=['awbNorm','pcomActivateWithAwb'].map(grabFn).join('\n')+';return{pcomActivateWithAwb,get reopened(){return awbReopenedPacked;},PCOM}';
+      const code=['awbNorm','pcomActivateWithAwb'].map(grabFn).join('\n')+';return{pcomActivateWithAwb,get reopened(){return awbReopenedPacked;},PCOM,get issues(){return STAFF_ISSUES;},setIssues(v){STAFF_ISSUES=v;}}';
       const api=new Function(...keys,code)(...keys.map(k=>env[k]));
       return{api,log,env};
     };
@@ -145,6 +148,18 @@ sender AB HOMES
       const {api,log}=mkA([{id:1,awb:'PLACEHOLDER1',awb_extra:['EXTRA11111111'],impachetat:false},{id:2,awb:'PLACEHOLDER1',awb_extra:['EXTRA11111111'],impachetat:false}]);
       await api.pcomActivateWithAwb(P('NEW2222222222'),'emag');
       eq('comandă cu 2 linii: AWB-urile vechi se adună o singură dată în awb_extra',log.patches[0].b.awb_extra,['PLACEHOLDER1','EXTRA11111111']);
+    }
+    {
+      const {api,log}=mkA([{id:7,awb:'OLD1111111111',awb_extra:[],impachetat:false,staff_blocked:true}]);
+      api.setIssues([{table:'platforma_comenzi',id:7,tip:'stoc_zero'},{table:'platforma_comenzi',id:99,tip:'stoc_zero'}]);
+      await api.pcomActivateWithAwb(P('NEW2222222222'),'emag');
+      eq('#803: comandă în Așteptare („Stoc zero”) + AWB adăugat → problema se închide (doar rândurile blocate) și iese din Așteptare',
+        [log.unblock.length,/&staff_blocked=eq\.true$/.test(log.unblock[0].f),log.unblock[0].b,api.issues.map(x=>x.id)],[1,true,{staff_blocked:false,staff_issue_resolved:true},[99]]);
+    }
+    {
+      const {api,log}=mkA([{id:1,awb:'SAME111111111',awb_extra:[],impachetat:true,impachetat_at:today,staff_blocked:true}]);
+      await api.pcomActivateWithAwb(P('SAME111111111'),'emag');
+      eq('#803: aceeași etichetă recitită pe o comandă împachetată azi → nu atinge nimic din Așteptare',log.unblock.length,0);
     }
   }
 
