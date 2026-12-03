@@ -3,7 +3,7 @@
 const fs=require('fs'),path=require('path');
 const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',src.indexOf(')',i));for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1);}}};
-const fns=['esc','fmtQty','parseQtyVal','qty','furnizorDeadlineInfo','furnizorGroupKey','furnizorHasInvoice','productImageTag','fzdSetView','fzdKeyArg','fzdRest','fzdDateShort','fzdDeadline','fzdGroups','fzdThumb','fzdArrivalBtn','fzdToggleOrders','fzdDemandReady','fzdDemand','fzdCover','fzdCoverHtml','fzdProducts','fzdProductHtml','fzdOrderHtml','renderFurnizorDashboardCard'];
+const fns=['esc','fmtQty','parseQtyVal','qty','furnizorDeadlineInfo','furnizorGroupKey','furnizorHasInvoice','productImageTag','fzdSetView','fzdKeyArg','fzdRest','fzdDateShort','fzdDeadline','fzdGroups','fzdThumb','fzdArrivalBtn','fzdToggleOrders','fzdDemandReady','fzdDemand','fzdCover','fzdCoverHtml','fzdProducts','fzdProductHtml','fzdOrderLabel','fzdFacturiBtns','fzdDelBtn','fzdSupplierHtml','fzdOrderHtml','renderFurnizorDashboardCard'];
 let fails=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)fails++;console.log((ok?'OK  ':'FAIL')+' '+n+(ok?'':` — primit ${JSON.stringify(a)}, așteptat ${JSON.stringify(b)}`));};
 function make(P,F,DEM){
   const host={innerHTML:''};
@@ -34,7 +34,7 @@ eq('poza produsului (data-product-image) + placeholder la neasociat',[/data-prod
 eq('Drum 1 + Drum 2 în paralel, cu „+” între ele',['Drum 1','Drum 2','fzd-plus'].every(x=>h.includes(x)),true);
 eq('total 27 și stoc după sosire 11+27=38',h.includes('27 <small>buc.</small>')&&h.includes('<b>38</b>'),true);
 eq('termen depășit marcat la comanda de 9 zile',h.includes('termen depășit'),true);
-eq('produsul cu un singur drum = rând compact, grupat separat',[(h.match(/fzd-prod one/g)||[]).length,h.includes('Pe mai multe drumuri'),h.includes('Pe un singur drum')],[2,true,true]);
+eq('produsul cu un singur drum = rând compact, grupat separat',[(h.match(/fzd-prod one/g)||[]).length,h.includes('Pe mai multe drumuri'),h.includes('fzd-sup-h')],[2,true,true]);
 eq('statistici: 3 comenzi, 3 produse, 36 buc.',['<b>3</b><span>comenzi','<b>3</b><span>produse','<b>36</b><span>buc. pe drum'].every(x=>h.includes(x)),true);
 api.setView('order');const ho=host.innerHTML;
 eq('vederea „Pe comandă”: 3 carduri cu miniaturi și butoanele vechi',[(ho.match(/class="fzd-order[ "]/g)||[]).length,ho.includes('fzd-chip-img'),ho.includes('deleteFurnizorOrderGroup'),ho.includes('Vezi factura')],[3,true,true,true]);
