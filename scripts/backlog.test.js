@@ -7,7 +7,7 @@
 const fs=require('fs'),path=require('path');
 const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const grab=n=>{let i=src.indexOf('async function '+n+'(');if(i<0)i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',src.indexOf(')',i));for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1);}}throw new Error('neînchis '+n);};
-const names=['parseQtyVal','qty','furnizorDeadlineInfo','pclTs','pcomLineIsApplied','pcomCurrentOrderSource','pcxBacklogData','pcxBacklogEnsureSources','pcxBacklogCount'];
+const names=['parseQtyVal','qty','furnizorDeadlineInfo','pclTs','pcomLineIsApplied','pcomCurrentOrderSource','pcxDemandByProduct','pcxBacklogData','pcxBacklogEnsureSources','pcxBacklogCount'];
 const code='let pcxBlLoadAt=0;\n'+names.map(grab).join('\n');
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 function world(o={}){
@@ -48,6 +48,11 @@ console.log('\n— Cerut − stoc − pe drum —');
  eq('stoc 8, cerut 5 → acoperit, nu apare în listă',by[2],undefined);
  eq('rezumat: 2 în listă (1 și 3), 1 acoperit',[d.list.map(x=>x.pid).sort(),d.ok],[[1,3],1]);
  eq('Dashboard „De comandat" = produse 🔴+🟠',w.api.pcxBacklogCount(),2);}
+
+console.log('\n— Fără dublare: rândul salvat al unei linii comise din ciornă (#798) —');
+{const w=world({P:[prod(1)],draft:[line(1,2,{comandaId:'X1',_committedId:5,titluExtern:'Titlu vechi'})],PCOM:[pc(5,1,2,{comandaId:'X1',titluExtern:'Titlu nou',efecteAplicate:false})]});
+ const by=Object.fromEntries(w.api.pcxBacklogData().list.map(x=>[x.pid,x]));
+ eq('linia din ciornă + rândul ei din bază (titlu schimbat) → cerut 2, nu 4',by[1].cerut,2);}
 
 console.log('\n— Marfa comandată la furnizor —');
 {const w=world({P:[prod(1),prod(2),prod(3),prod(4)],draft:[line(1,5),line(2,5),line(3,5),line(4,5)],
