@@ -5875,6 +5875,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:802,text:'Fix: comenzile vechi raportate „Stoc zero” NU mai revin singure în Împachetare după o încărcare de stoc. Întrebarea: „de unde a apărut acest AWB în împachetări astăzi dacă comanda a fost și livrată? Repet regula: în împachetări sunt aduse doar comenzile care au fost asociate prin AWB, atât”. Cauza (găsită în bază): azi la 14:51 s-a aplicat factura FS 50095 (Maxi), care a adăugat stoc la Cort copii roz, Organizator portbagaj, Set figurine animale, Set 5 roți, Set 6 uleiuri; după 20 de secunde funcția automată din Update #775 („Stoc zero depășit de stoc”) a readus în Împachetare 14 comenzi din 9–19.11 raportate de Staff „stoc zero”, printre ele o comandă Trendyol din 14.11 cu AWB FAN, deși fuseseră livrate. Acum nimic nu le mai readuce automat; butonul din „Simulare stoc” rămâne, dar cere confirmare și arată lista comenzilor (platformă, număr, dată, client), ca să verifici întâi că nu sunt deja livrate. Verificat de 2 ori: sintaxă + toate testele.',date:'2026-12-03'},
   {n:801,text:'Etichete AWB — buton „⬇ Descarcă AWB” în fereastra etichetei, cerut direct: „cand avem vezi AWB si daca il deschidem, sa avem si buton de descarca AWB ul sa l putem descarca separat sa putem sa l printam”. Când deschizi o etichetă („👁 Vezi AWB” pe comandă sau miniatura din „Asociază AWB-uri”), sus în panoul din dreapta e acum butonul mare „⬇ Descarcă AWB”: descarcă un PDF cu DOAR această etichetă, numit AWB-platformă-comandă-awb.pdf. Dacă PDF-ul original e disponibil (în memorie sau pe Mac, prin conector), pagina e copiată 1:1 din el — calitatea originală, cea mai bună la print; altfel PDF-ul se face din poza etichetei, pe o pagină de 100 mm lățime cu proporțiile ei (10×15 → 10×15), iar mesajul spune asta. Același buton e și în Staff (Update Staff #458). Nu se scrie nimic în bază. Verificat de 2 ori: sintaxă + testele existente + descărcare în browser pe etichete reale (PDF original și din poză).',date:'2026-12-03'},
   {n:800,text:'UI: „📥 Comenzi furnizor — pe drum” → „Pe produs” e grupată acum pe furnizor (Maxi, Verk…): fiecare furnizor are un antet cu comenzile lui (număr, câte produse, termen) și butoanele „A sosit” / factură / ștergere chiar acolo, apoi produsele lui. Furnizorul cu probleme (produse care nu ajung) stă primul. Culoarea „pe drum” e acum crem/nisip (în loc de turcoaz), iar butoanele și cifrele albastre au devenit neutre.'},
   {n:799,text:'UI: „📥 Comenzi furnizor — pe drum” e mai compactă (carduri, bare, cifre și panoul de sus mai mici; mai multe produse pe rând), iar culoarea „pe drum” nu mai e mov: e turcoaz/cyan, cu dungi care se văd clar lângă negru (bară, cifre +N, total, legendă).'},
@@ -7706,6 +7707,14 @@ async function pcomStockZeroRequeue(list){
   }
   renderNotif();if(pcImpParsed.length)renderPcomImportPreview();
   return{ok,fail};
+}
+// #802: doar la cererea omului, cu lista comenzilor la vedere (pot fi comenzi vechi, deja livrate între timp).
+function pcomStockZeroRecheckConfirm(){
+  let list=[];try{list=pcomStockZeroCandidates(pcxSimData(),STAFF_ISSUES);}catch(e){}
+  if(!list.length){toast('Nicio comandă din Așteptare (stoc zero) nu are stoc acum');return;}
+  const desc=list.slice(0,25).map(o=>{const r=PCOM.find(x=>x.platforma===o.platforma&&x.comandaId===o.comandaId);return`• ${o.platforma} #${o.comandaId}${r?` · ${r.data||''} · ${r.clientNume||''}`:''}`;}).join('\n')+(list.length>25?`\n… și încă ${list.length-25}`:'');
+  if(!confirm(`Readuci în Împachetare (Staff) ${list.length} ${list.length===1?"comandă raportată":"comenzi raportate"} „stoc zero”?\n\nVerifică întâi că NU au fost deja livrate:\n${desc}`))return;
+  pcomStockZeroRecheck(false);
 }
 async function pcomStockZeroRecheck(silent){
   let sim,list;
@@ -26539,7 +26548,7 @@ function renderPcxSim(force){
   const tot=d.total;
   // #775: comenzi din „În așteptare” blocate doar pe „stoc zero”, care au stoc acum
   let szList=[];try{szList=pcomStockZeroCandidates(d,STAFF_ISSUES);}catch(e){}
-  const szHtml=szList.length?`<div class="pcx-sim-sz"><span>↩ <b>${szList.length} ${szList.length===1?'comandă din „În așteptare”':'comenzi din „În așteptare”'}</b> (raportate „stoc zero” de Staff) au stoc acum și pot reveni la împachetat.</span><button type="button" class="pcx-bl-f on" onclick="pcomStockZeroRecheck(false)">Readu-le în împachetare</button></div>`:'';
+  const szHtml=szList.length?`<div class="pcx-sim-sz"><span>↩ <b>${szList.length} ${szList.length===1?'comandă din „În așteptare”':'comenzi din „În așteptare”'}</b> (raportate „stoc zero” de Staff) au stoc acum și pot reveni la împachetat.</span><button type="button" class="pcx-bl-f on" onclick="pcomStockZeroRecheckConfirm()">Readu-le în împachetare…</button></div>`:'';
   host.innerHTML=head0+chips+`<span class="pcx-bl-chev">▾</span></div><div class="pcx-bl-body">
     <div class="pcx-bl-tools"><div class="pcx-sim-note" style="margin:0">Doar simulare, în memorie — nu scrie nimic în stoc sau în comenzi. ${tot} comenzi neaplicate: întâi cele cu AWB scad din stoc, apoi restul de la cea mai veche (amânatele la coadă). O comandă cu mai multe produse e „gata” doar dacă le are pe toate; una fără stoc nu rezervă nimic.</div><button type="button" class="pcx-bl-f" onclick="renderPcxSim(true)" title="Recalculează cu stocul și comenzile de acum">↻ Recalculează</button></div>
     ${szHtml}
@@ -33926,7 +33935,8 @@ async function applyInvoice(){
   }else{
     closeInvoice();
   }
-  try{await pcomStockZeroRecheck(true);}catch(e){console.warn('Reverificare stoc zero după încărcare:',e);}   // #775: comenzile blocate pe „stoc zero” revin singure când stocul le acoperă
+  // #802: NU mai readucem singuri în Staff comenzile „stoc zero” după încărcare (regula: în Împachetare intră DOAR comenzile asociate prin AWB).
+  // Pe 03.12 asta a readus 14 comenzi vechi (9–19.11), printre ele cel puțin una deja livrată. Rămâne doar butonul manual din „Simulare stoc”.
   toast(`✓ ${created} produse noi · ${updated} actualizate${furnizorClosed?` · 📥 comanda furnizor închisă (${furnizorClosed.ok} linii${furnizorClosed.fail?`, ⚠ ${furnizorClosed.fail} neînchise — verifică pe Dashboard`:''})`:''}${skipped?' · '+skipped+' coduri sărite':''}${receivedLines?' · '+fmtQty(receivedQty)+' buc. recepționate':''}${extraQty?' · '+fmtQty(extraQty)+' buc. extra':''}${altCreated?` · ${altCreated} surse „Alt furnizor" adăugate automat`:''}${unresolved?` · ⚠ ${unresolved} linii mai au nevoie de produs ales manual`:''}`);
 }
 

@@ -398,7 +398,8 @@ console.log('\n— Integrare Admin —');
   eq('AWB-ul + lotul + textul de căutare se aplică pe liniile-surori necomise',/sibIdx\.forEach\(i=>\{if\(!pcImpParsed\[i\]\._committedId&&!pcImpParsed\[i\]\.awb\)Object\.assign\(pcImpParsed\[i\],awbFields\);\}\)/.test(adm),true);
   eq('antetul cardului nu mai zice „Inclus” când doar o parte e inclusă',/compl\.partial\?`⚠ \$\{compl\.inc\}\/\$\{compl\.total\} în Staff`/.test(adm),true);
   eq('lista de comenzi incomplete se publică în setari_app.staff_incomplete',/setari_app\?key=eq\.staff_incomplete/.test(adm)&&/pcomPublishIncomplete\(list\)/.test(adm),true);
-  eq('după încărcarea stocului se reverifică „stoc zero” (applyInvoice)',/await pcomStockZeroRecheck\(true\)/.test(adm),true);
+  eq('#802: după încărcarea stocului NU se mai readuc automat comenzile „stoc zero” (doar AWB aduce în Împachetare)',/await pcomStockZeroRecheck\(true\)/.test(adm),false);
+  eq('#802: butonul manual din Simulare stoc cere confirmare cu lista',/onclick="pcomStockZeroRecheckConfirm\(\)"/.test(adm)&&/function pcomStockZeroRecheckConfirm\(\)\{[\s\S]{0,600}confirm\(/.test(adm),true);
   eq('numărul din lot și textul de căutare se citesc la ambele surse de etichete (dosar + selectare manuală)',(adm.match(/lot:awbLotFromText\(t\.text,fname\),cauta:awbSearchBlobFromText\(t\.text\)/g)||[]).length,2);
   eq('coloanele noi lipsă nu opresc scrierea AWB (fallback în patchAwbWithSource)',/awb_preview_url\|awb_lot\|awb_cauta/.test(adm),true);
 }
