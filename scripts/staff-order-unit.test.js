@@ -261,7 +261,7 @@ console.log('\n— Căutare în secțiunea „Asociază AWB-uri” (Admin) —')
   api.awbFilterSetStatus('all');
   eq('„Toate” + câmp gol → totul vizibil, fără contor',[kids.map(k=>k.style.display).join('|'),els['pcmi-awb-qn'].textContent],['|||','']);
   eq('chip-urile arată numerele pe stări',/Găsite <b>1<\/b>/.test(els['pcmi-awb-chips'].innerHTML)&&/Negăsite <b>2<\/b>/.test(els['pcmi-awb-chips'].innerHTML)&&/Duplicate <b>1<\/b>/.test(els['pcmi-awb-chips'].innerHTML),true);
-  eq('randarea listei etichetează rândurile și reaplică filtrul (awbTagRows + awbFilterApply)',/box\.innerHTML=html;\s*\n\s*awbTagRows\(box\);awbFilterApply\(\);/.test(adm),true);
+  eq('randarea listei etichetează rândurile și reaplică filtrul (awbTagRows + awbFilterApply)',/box\.innerHTML=html;\s*\n\s*awbTagRows\(box(?:,awbOrder)?\);awbFilterApply\(\);/.test(adm),true);
   eq('bara de căutare există în secțiune, deasupra listei',/id="pcmi-awb-search"[\s\S]*?id="pcmi-awb-q"[\s\S]*?<div id="pcmi-awb-preview"><\/div>/.test(adm),true);
   eq('în interfața nouă (redesign) bara se mută în slotul din „Expediere” împreună cu lista (altfel rămâne în panoul vechi, ascuns)',/\['pcx-awb-search-slot','pcmi-awb-search'\],\['pcx-awb-preview-slot','pcmi-awb-preview'\]/.test(adm)&&/id="pcx-awb-search-slot"><\/div><div id="pcx-awb-preview-slot">/.test(adm),true);
   eq('căutarea principală (Comenzi Platforme) cuprinde acum AWB suplimentar, colet, telefon și curier',/row&&row\.awbExtra\|\|\[\]\)\.join\(' '\),\(row&&row\.awbLot\)\|\|it\.awbLot,lab/.test(adm),true);
