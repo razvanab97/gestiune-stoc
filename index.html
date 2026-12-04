@@ -6144,6 +6144,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:810,text:'Schimbarea produsului pe o comandă deja trimisă în Staff ajunge acum și în Staff, cerut direct: „încerc să schimb acest produs, care e cel corect, și în Staff nu apare, apare tot cel vechi”. Cauza: când rândul comenzii nu era printre comenzile încărcate în memorie (lista e limitată), funcția de schimbare ieșea fără niciun mesaj — ecranul arăta produsul nou, dar baza (pe care o citește Staff) rămânea pe cel vechi. Mai mult, alegând din nou același produs nu se mai scria nimic, fiindcă ecranul îl arăta deja. Acum: (1) rândul se citește din bază când lipsește din memorie, apoi produsul nou se scrie (cu profitul recalculat) și Staff primește semnalul de reîncărcare; (2) alegerea produsului compară cu ce e scris în bază, nu doar cu ecranul; (3) dacă rândul nu se găsește deloc, apare un mesaj de eroare, nu tăcere. Comanda din captură (singura cu nepotrivire ecran/bază din toată ciorna) a fost corectată direct în bază pe produsul ales (stocul neatins — încă neaplicat). Verificat de 2 ori: sintaxă + scripts/pcom-reassign.test.js (nou) + toate testele.',date:'2026-12-04'},
   {n:809,text:'Asociere AWB după nume — fără ghicit, cerut direct: „se fac asocieri greșite… Cargus nu are cum să fie la o comandă din BG sau HU, doar din România… dacă nu poți asocia, pune în partea de sus toate comenzile neasociate, dar nu ghici, doar cu probabilități reale”. Cazul real: o etichetă Cargus eMAG (destinatară română „… Mirela”) ieșea „potrivire nume 95%” cu o comandă eMAG Bulgaria a clientului „Мирел”, fiindcă vechea comparație accepta un nume CONȚINUT în altul („mirel” în „mirela”) și un singur cuvânt comun. Acum: (1) numele se compară pe cuvinte întregi (fără diacritice, chirilic/grecesc transliterat), un singur cuvânt comun (de obicei prenumele) NU mai e dovadă, iar numele identic în orice ordine sau 2+ cuvinte comune rămân potriviri reale — se aplică la toate asocierile după nume (Cargus, eMAG Ungaria, Vinted fără produs, citirea AI, comenzile eMAG recente); (2) etichetele Cargus caută DOAR printre comenzile din România (țara RO sau, fără țară, moneda RON); (3) în lista „Asociază AWB-uri”, etichetele negăsite/ambigue apar primele, sus, apoi cele potrivite, apoi duplicatele. Potrivirea exactă după AWB deja salvat rămâne neschimbată. Asocierea greșită din captură nu fusese scrisă în bază (comanda BG e încă fără AWB, iar comanda corectă are deja AWB-ul). Verificat de 2 ori: sintaxă + scripts/awb-name-match.test.js (nou, cazul real anonimizat) + toate testele.',date:'2026-12-04'},
   {n:808,text:'Fișa produsului — secțiune nouă jos, „🔗 Listări eMAG & Trendyol”, cerut direct: „să avem în partea de jos secțiune pentru eMAG și Trendyol, să putem pune ca text PNK-urile de la listări, iar în momentul în care vom avea comenzi, sincronizarea e făcută automat — punem textul, dăm Enter și se transformă în sincronizare și rămâne în partea de jos”. Scrii PNK-ul eMAG (sau codul tău de vânzător), respectiv barcode-ul Trendyol, apeși Enter, iar codul devine imediat o asociere CONFIRMATĂ în Sincronizare (platforma_mapari) și rămâne afișat ca etichetă: click pe cod îl copiază, × îl șterge (cu confirmare), iar etichetele arată țara (RO/BG/HU), „set” sau „titlu”. Se pot lipi mai multe coduri odată (virgulă / spațiu / rând nou); un text cu o parte invalidă nu salvează nimic. Dacă un cod e deja asociat cu alt produs, te întreabă înainte să-l mute; seturile se modifică doar din Sincronizare. Importul de comenzi caută exact aici (eMAG: PNK sau cod de vânzător; Trendyol: barcode), deci comenzile noi cu aceste coduri primesc produsul singure, ca „✓ Cod cunoscut”, fără să le mai alegi manual. Comenzile deja importate nu se schimbă. Vechiul bloc „PNK-uri eMAG pe țară” (gol la majoritatea produselor) e înlocuit de această secțiune. La produs nou, secțiunea cere salvarea produsului întâi. Asocierea se salvează pe loc, nu la „Salvează produs”. Verificat de 2 ori: sintaxă + scripts/product-modal.test.js (extins) + toate testele + browser pe produsul real 650 cu scrierile simulate (adăugare 1–2 coduri, cod deja asociat cu alt produs → mutare după confirmare, cod invalid respins, ștergere, produs nou; o comandă eMAG cu PNK-ul adăugat și una Trendyol cu barcode-ul adăugat au primit produsul 650; zero erori).',date:'2026-12-04'},
   {n:807,text:'Fișa produsului — două butoane noi, sus, în antet, cerut direct: „să avem un buton care să apară și sus, de genul: online la vânzare? da/nu · online brand propriu? da/nu”. Fiecare e un comutator Da / Nu: Da devine verde, Nu roșu, iar un nou click pe opțiunea aleasă o golește (nesetat). Valorile se salvează cu „Salvează produs”, ca restul câmpurilor; „modificări nesalvate” le vede. În bază: coloanele noi produse.online_vanzare și produse.brand_propriu (boolean, gol = nesetat) — migrarea SQL e dată în chat. Până o rulezi, aplicația merge normal (încărcarea și salvarea omit singure coloanele lipsă, fără cereri eșuate repetate), butoanele arată ⚠ „rulează migrarea”, iar valorile nu se păstrează după reîncărcare. Verificat de 2 ori: sintaxă + scripts/product-modal.test.js (extins) + toate testele + browser pe produsul real 1123 (631 produse încărcate fără coloane, Da/Nu/golire, salvarea nu trimite coloanele lipsă; zero erori).',date:'2026-12-04'},
@@ -23079,11 +23080,17 @@ async function pcomAdjustAppliedStock(row,p,delta){
 // reală). Acum se scrie și în bază. Dacă stocul e deja scăzut: după confirmare, se readaugă cantitatea la
 // produsul vechi și se scade din cel nou (stoc + Jurnal), apoi comanda trece pe produsul nou.
 async function pcomReassignCommittedProduct(idx,oldProdId){
-  const it=pcImpParsed[idx];if(!it||!it._committedId)return;
-  const row=pcomRowById(it._committedId);if(!row)return;
+  const it=pcImpParsed[idx];if(!it||!it._committedId)return false;
+  // #810 — bug real (comanda 583573471): rândul nu era în PCOM (memorie limitată) → funcția ieșea TĂCUT, ecranul arăta
+  // produsul nou, dar baza (și Staff) rămâneau pe cel vechi. Acum rândul se citește din bază când lipsește din memorie.
+  let row=pcomRowById(it._committedId);
+  if(!row){
+    try{const r=await dbGet(`platforma_comenzi?id=eq.${it._committedId}&select=*`);if(r&&r[0]){row=dbToPcom(r[0]);PCOM.push(row);}}catch(e){console.warn('Rândul comenzii nu s-a putut citi:',e);}
+    if(!row){toast('Nu găsesc comanda în bază — produsul NU s-a schimbat în Staff. Reîncarcă pagina și încearcă din nou.','err');return true;}
+  }
   const newP=P.find(x=>x.id===it.produsId),oldP=P.find(x=>x.id===(row.produsId||oldProdId));
   const revert=()=>{it.produsId=row.produsId||oldProdId||null;renderPcomImportPreview();};
-  if(!newP||newP.id===row.produsId)return;
+  if(!newP||newP.id===row.produsId)return false;
   if(!sbReady){toast('Necesită conexiune Supabase activă','err');revert();return;}
   const applied=!!row.efecteAplicate;
   if(applied&&!confirm(`Stocul a fost deja scăzut pentru această comandă (${fmtQty(row.cantitate)} buc din „${oldP?oldP.name:'produsul vechi'}").\n\nMuți comanda pe „${newP.name}"?\n\nSe readaugă ${fmtQty(row.cantitate)} buc la „${oldP?oldP.name:'produsul vechi'}" și se scad ${fmtQty(row.cantitate)} buc din „${newP.name}" (stoc + Jurnal).`)){revert();return;}
@@ -23099,6 +23106,7 @@ async function pcomReassignCommittedProduct(idx,oldProdId){
     renderTable();renderToday();renderDashboard();renderJurnal();renderPcomImportPreview();
     toast(applied?`Comandă mutată pe „${newP.name}” ✓ — stoc și Jurnal corectate la ambele produse`:`Produs schimbat pe „${newP.name}” ✓ — salvat și în Staff`);
   }catch(e){toast('Nu am putut schimba produsul: '+(e.message||e),'err');revert();}
+  return true;
 }
 // Bug real, raportat direct pe o comandă reală (Trendyol, „Set of Baofeng BF-888S Radios, 4 Units" →
 // cantitate corectată manual de la 1 la 2 cu săgeata +/−, profitul afișat CREȘTEA la fiecare apăsare
@@ -27814,7 +27822,8 @@ async function pickPcomProduct(id){
   pcomPickIdx=null;pcomPickLine=null;
   renderPcomImportPreview();
   const pickedLine=pcImpParsed[idx];
-  if(id&&pcImpParsed[idx]._committedId&&id!==oldProdId){await pcomReassignCommittedProduct(idx,oldProdId);}
+  // #810: și când alegi din nou produsul deja afișat — ecranul poate fi diferit de ce e scris în bază (Staff).
+  if(id&&pcImpParsed[idx]._committedId&&await pcomReassignCommittedProduct(idx,oldProdId)){}
   else await syncPcomLineCommitState(idx);
   if(id)await pcomFixCodeMappingsAfterPick(pickedLine,id);
 }

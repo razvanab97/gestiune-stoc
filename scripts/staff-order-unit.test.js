@@ -381,7 +381,7 @@ console.log('\n— Comandă cu AWB fără produs asociat → în Staff cu denumi
     eq('la asocierea AWB-ului, linia potrivită se include MEREU (regresia din #775 reparată): i===idx în filtru',/\(i===idx\|\|pcImpParsed\[i\]\.include\|\|pcomLineIncludable\(pcImpParsed\[i\]\)\)/.test(adm),true);
     eq('auto-vindecare: comenzile recente cu AWB dar netrimise se trimit singure (max. 1/minut, max. 2 încercări pe linie)',/Date\.now\(\)-pcomHealAt<60000/.test(adm)&&/_healTries\|\|0\)<2/.test(adm)&&/setTimeout\(pcomHealAwbOrders,2500\)/.test(adm),true);
     eq('Aplică import sare peste liniile fără produs (stocul nu se atinge)',/let toApply=pcImpParsed\.filter\(x=>x\.include&&x\.produsId&&!x\.amanat/.test(adm),true);
-    eq('la alegerea produsului, rândul fără produs din Staff se completează singur (pcomReassignCommittedProduct)',/id&&pcImpParsed\[idx\]\._committedId&&id!==oldProdId\)\{await pcomReassignCommittedProduct/.test(adm),true);
+    eq('la alegerea produsului, rândul fără produs din Staff se completează singur (pcomReassignCommittedProduct)',/id&&pcImpParsed\[idx\]\._committedId&&await pcomReassignCommittedProduct\(idx,oldProdId\)/.test(adm),true);
   }
 }
 
