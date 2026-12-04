@@ -169,6 +169,24 @@ button{cursor:pointer}
 .awb-zoom-dl,.awb-zoom-x{border:none;border-radius:12px;padding:13px 22px;font-size:18px;font-weight:800;font-family:inherit;cursor:pointer}
 .awb-zoom-dl{background:#fff;color:#111}.awb-zoom-dl:disabled{opacity:.6;cursor:wait}
 .awb-zoom-x{background:rgba(255,255,255,.14);color:#fff}
+/* #459 — galerie poze produs pe ecran întreg: zoom la atingere, stânga/dreapta (săgeți, glisare, tastatură) */
+.pgal{position:fixed;inset:0;background:rgba(6,8,14,.96);z-index:275;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pgal.on{display:flex}
+.pgal-stage{position:relative;flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:16px}
+.pgal-img{max-width:100%;max-height:100%;object-fit:contain;border-radius:12px;background:#fff;transition:transform .18s ease;cursor:zoom-in;-webkit-user-drag:none}
+.pgal.zoomed .pgal-img{cursor:grab;transition:none}
+.pgal-nav{position:absolute;top:50%;transform:translateY(-50%);width:64px;height:64px;border-radius:50%;border:none;background:rgba(255,255,255,.16);color:#fff;font-size:40px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
+.pgal-nav:active{background:rgba(255,255,255,.32)}
+.pgal-nav.l{left:8px}.pgal-nav.r{right:8px}
+.pgal-top{display:flex;align-items:center;gap:12px;width:100%;justify-content:space-between;color:#fff}
+.pgal-name{font-size:17px;font-weight:700;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.pgal-count{font-size:18px;font-weight:800;background:rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;flex-shrink:0}
+.pgal-x{border:none;border-radius:12px;padding:12px 20px;font-size:18px;font-weight:800;background:rgba(255,255,255,.16);color:#fff;cursor:pointer;font-family:inherit;flex-shrink:0}
+.pgal-thumbs{display:flex;gap:8px;overflow-x:auto;max-width:100%;padding:2px 4px;flex-shrink:0}
+.pgal-thumbs img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:3px solid transparent;opacity:.6;cursor:pointer;background:#fff;flex-shrink:0}
+.pgal-thumbs img.on{border-color:#a78bfa;opacity:1}
+.pgal-hint{color:rgba(255,255,255,.55);font-size:14px;flex-shrink:0}
+.line-img{cursor:zoom-in}
 .awb-photo-capture-btn{position:absolute;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);width:76px;height:76px;border-radius:50%;background:#fff;border:4px solid rgba(255,255,255,.4);font-size:30px;display:flex;align-items:center;justify-content:center;z-index:2}
 .deadline-badge{font-size:16px;font-weight:700;padding:6px 12px;border-radius:999px;display:inline-block}
 .deadline-ok{color:var(--t3);background:var(--surf2)}
@@ -434,6 +452,16 @@ button{cursor:pointer}
 
 <!-- Previzualizare vizuală AWB — zoom (tap pe thumbnail) + foto live (buton „adaugă poză" pe
      placeholder, cerut direct, vezi .tmp/grill-me/staff-awb-preview.md). -->
+<div class="pgal" id="pgal" onclick="if(event.target===this)closeProdGallery()">
+  <div class="pgal-top"><div class="pgal-name" id="pgal-name"></div><div class="pgal-count" id="pgal-count"></div><button type="button" class="pgal-x" onclick="closeProdGallery()">✕ Închide</button></div>
+  <div class="pgal-stage" id="pgal-stage">
+    <img class="pgal-img" id="pgal-img" src="" alt="">
+    <button type="button" class="pgal-nav l" id="pgal-prev" onclick="event.stopPropagation();prodGalleryGo(-1)" title="Poza anterioară">‹</button>
+    <button type="button" class="pgal-nav r" id="pgal-next" onclick="event.stopPropagation();prodGalleryGo(1)" title="Poza următoare">›</button>
+  </div>
+  <div class="pgal-thumbs" id="pgal-thumbs"></div>
+  <div class="pgal-hint" id="pgal-hint">Atinge poza pentru zoom · glisează stânga/dreapta</div>
+</div>
 <div class="awb-zoom-overlay" id="awb-zoom-overlay" onclick="closeAwbPreviewZoom()">
   <img id="awb-zoom-img" src="">
   <div class="awb-zoom-bar" onclick="event.stopPropagation()">
@@ -569,6 +597,81 @@ function openAwbPreviewZoom(url,name){
   document.getElementById('awb-zoom-overlay')?.classList.add('on');
 }
 function closeAwbPreviewZoom(){document.getElementById('awb-zoom-overlay')?.classList.remove('on');}
+// #459 — galerie poze produs, ecran întreg (cerut: „să apăsăm pe poză și să se dea zoom, iar dacă avem mai multe
+// poze, să putem da dreapta, stânga”). Pinch-zoom-ul browserului e blocat în Staff (gesturestart), deci zoom-ul e
+// propriu: atingere = 2,5× în punctul atins, tragere = mutare, atingere din nou = înapoi. Glisare/săgeți/tastatură = altă poză.
+let PGAL={imgs:[],i:0,lk:null,zoom:false,tx:0,ty:0,drag:null};
+function openLineGallery(lk){
+  const l=findLineByKey(lk);if(!l)return;
+  const imgs=lineImgList(l);if(!imgs.length)return;
+  const cur=activeImg[lk]||imgs[0];
+  openProdGallery(imgs,Math.max(0,imgs.indexOf(cur)),l.produs_nume||l.titlu_extern||'',lk);
+}
+function openProdGallery(imgs,i,name,lk){
+  imgs=(imgs||[]).filter(Boolean);if(!imgs.length)return;
+  PGAL={imgs,i:Math.min(Math.max(0,i||0),imgs.length-1),lk:lk||null,zoom:false,tx:0,ty:0,drag:null};
+  document.getElementById('pgal-name').textContent=name||'';
+  document.getElementById('pgal-thumbs').innerHTML=imgs.length>1?imgs.map((u,k)=>`<img src="${esc(imgSrc(u))}" data-k="${k}" onclick="event.stopPropagation();prodGalleryShow(${k})">`).join(''):'';
+  document.getElementById('pgal').classList.add('on');
+  prodGalleryShow(PGAL.i);
+}
+function closeProdGallery(){
+  document.getElementById('pgal')?.classList.remove('on');
+  // poza la care ai rămas devine poza afișată pe card
+  if(PGAL.lk&&PGAL.imgs[PGAL.i]){activeImg[PGAL.lk]=PGAL.imgs[PGAL.i];renderMain();}
+  PGAL.lk=null;
+}
+function prodGalleryApply(){
+  const img=document.getElementById('pgal-img');if(!img)return;
+  img.style.transform=PGAL.zoom?`translate(${PGAL.tx}px,${PGAL.ty}px) scale(2.5)`:'';
+  document.getElementById('pgal').classList.toggle('zoomed',PGAL.zoom);
+}
+function prodGalleryShow(k){
+  const n=PGAL.imgs.length;if(!n)return;
+  PGAL.i=((k%n)+n)%n;PGAL.zoom=false;PGAL.tx=PGAL.ty=0;
+  const img=document.getElementById('pgal-img');
+  img.src=imgSrc(PGAL.imgs[PGAL.i]);prodGalleryApply();
+  document.getElementById('pgal-count').textContent=n>1?`${PGAL.i+1} / ${n}`:'1 / 1';
+  document.getElementById('pgal-prev').style.display=n>1?'':'none';
+  document.getElementById('pgal-next').style.display=n>1?'':'none';
+  document.getElementById('pgal-hint').textContent=n>1?'Atinge poza pentru zoom · glisează stânga/dreapta':'Atinge poza pentru zoom';
+  document.querySelectorAll('#pgal-thumbs img').forEach(t=>t.classList.toggle('on',Number(t.dataset.k)===PGAL.i));
+  document.querySelector(`#pgal-thumbs img[data-k="${PGAL.i}"]`)?.scrollIntoView({block:'nearest',inline:'center'});
+}
+function prodGalleryGo(d){if(PGAL.imgs.length>1)prodGalleryShow(PGAL.i+d);}
+function prodGalleryToggleZoom(cx,cy){
+  const img=document.getElementById('pgal-img');
+  if(PGAL.zoom){PGAL.zoom=false;PGAL.tx=PGAL.ty=0;}
+  else{const r=img.getBoundingClientRect();PGAL.zoom=true;PGAL.tx=(r.left+r.width/2-cx)*1.5;PGAL.ty=(r.top+r.height/2-cy)*1.5;}
+  prodGalleryApply();
+}
+(function(){
+  const stage=()=>document.getElementById('pgal-stage');
+  const on=()=>document.getElementById('pgal')?.classList.contains('on');
+  document.addEventListener('pointerdown',e=>{
+    if(!on()||!e.target.closest('#pgal-stage')||e.target.closest('.pgal-nav'))return;
+    PGAL.drag={x:e.clientX,y:e.clientY,tx:PGAL.tx,ty:PGAL.ty,moved:false};
+  });
+  document.addEventListener('pointermove',e=>{
+    const d=PGAL.drag;if(!on()||!d)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(Math.abs(dx)>8||Math.abs(dy)>8)d.moved=true;
+    if(PGAL.zoom&&d.moved){PGAL.tx=d.tx+dx;PGAL.ty=d.ty+dy;prodGalleryApply();}
+  });
+  document.addEventListener('pointerup',e=>{
+    const d=PGAL.drag;PGAL.drag=null;if(!on()||!d)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(!d.moved){if(e.target.closest('.pgal-img'))prodGalleryToggleZoom(e.clientX,e.clientY);else if(e.target.id==='pgal-stage')closeProdGallery();return;}
+    if(!PGAL.zoom&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy))prodGalleryGo(dx<0?1:-1);
+  });
+  document.addEventListener('pointercancel',()=>{PGAL.drag=null;});
+  document.addEventListener('keydown',e=>{
+    if(!on())return;
+    if(e.key==='ArrowRight'){e.preventDefault();prodGalleryGo(1);}
+    else if(e.key==='ArrowLeft'){e.preventDefault();prodGalleryGo(-1);}
+    else if(e.key==='Escape'){e.preventDefault();closeProdGallery();}
+  });
+})();
 async function openAwbPreviewCapture(comandaId,platforma){
   if(!navigator.mediaDevices?.getUserMedia){showToast('Camera nu e disponibilă în acest browser');return;}
   awbPhotoComandaId=comandaId;awbPhotoPlatforma=platforma;
@@ -725,6 +828,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:459,date:'04.12.2026',text:'🔍 Poza produsului din comandă se deschide acum mare, pe tot ecranul: apeși pe poză, iar dacă produsul are mai multe poze treci de la una la alta cu săgețile ‹ ›, glisând cu degetul stânga/dreapta sau din miniaturile de jos (vezi și „2 / 5” sus). O atingere pe poză o mărește (zoom 2,5×), tragi cu degetul ca s-o muți, încă o atingere revine. „✕ Închide” sau atingerea pe fundal închide; poza la care ai rămas devine poza afișată pe card. Merge la fel la pozele din Stoc/Retur.'},
   {n:458,date:'03.12.2026',text:'⬇ Când mărești poza etichetei AWB (apeși pe miniatură), jos ai acum butonul „⬇ Descarcă AWB”: descarcă eticheta separat, ca PDF de 10 cm lățime, gata de printat. Fereastra are și buton „✕ Închide”.'},
   {n:457,date:'02.12.2026',text:'📦 Verificarea de stoc: fiecare răspuns („Da, N buc.” / „Nu”) rămâne acum în istoricul din Admin, nu doar ultimul. Când răspunsul pune stocul pe 0, mișcarea e marcată „stoc 0”, ca Admin s-o vadă diferit în notificări.'},
   {n:456,date:'02.12.2026',text:'🔍 Căutarea după AWB găsește comanda și după codul din numele fișierului etichetei. La FAN, eticheta are codul complet al coletului (de ex. 7000188833090001B8123), iar comanda avea salvat doar AWB-ul de bază, așa că ultimele cifre de pe etichetă („8123”) nu găseau nimic. Verificat pe toate cele 64 de AWB-uri de azi (76 de fișiere, 12 dubluri): toate se găsesc după codul întreg și după ultimele 4 cifre.'},
@@ -1307,7 +1411,7 @@ function productCarouselHtml(p,cls,phCls){
   const imgs=productMainImages(p);
   if(!imgs.length)return`<div class="${phCls}">📦</div>`;
   const idx=Math.min(prodCarIdx[p.id]||0,imgs.length-1);
-  const mainImg=`<img class="${cls}" src="${esc(imgSrc(imgs[idx]))}" onerror="this.outerHTML='<div class=&quot;${phCls}&quot;>📦</div>'">`;
+  const mainImg=`<img class="${cls}" style="cursor:zoom-in" src="${esc(imgSrc(imgs[idx]))}" onclick="event.stopPropagation();openProdGallery(productMainImages(findProdus(${p.id})),${idx},findProdus(${p.id})?.name||'')" onerror="this.outerHTML='<div class=&quot;${phCls}&quot;>📦</div>'">`;
   if(imgs.length<=1)return mainImg;
   const dots=imgs.map((_,i)=>`<span class="img-car-dot${i===idx?' on':''}"></span>`).join('');
   return`<div class="img-carousel">${mainImg}<button type="button" class="img-car-arrow left" onclick="event.stopPropagation();prodCarouselNav(${p.id},-1)" title="Poza anterioară">‹</button><button type="button" class="img-car-arrow right" onclick="event.stopPropagation();prodCarouselNav(${p.id},1)" title="Poza următoare">›</button><div class="img-car-dots">${dots}</div></div>`;
@@ -1354,7 +1458,7 @@ function lineThumbHtml(l){
   const lk=lineKey(l);
   const activeUrl=activeImg[lk]||imgs[0]||'';
   const imgHtml=activeUrl
-    ?`<img class="line-img" src="${esc(imgSrc(activeUrl))}" onerror="this.outerHTML='<div class=&quot;line-img-ph&quot;>📦</div>'" onclick="cycleLineImg('${lk}')">`
+    ?`<img class="line-img" src="${esc(imgSrc(activeUrl))}" onerror="this.outerHTML='<div class=&quot;line-img-ph&quot;>📦</div>'" onclick="event.stopPropagation();openLineGallery('${lk}')">`
     :`<div class="line-img-ph">📦</div>`;
   // Săgeți explicite stânga/dreapta (cerut direct — #632) ALĂTURI de click-pe-poză/thumbnail-urile de
   // mai jos (neatinse) — 3 căi către același rezultat, niciuna nu le înlocuiește pe celelalte.
@@ -3177,6 +3281,7 @@ function isDoubleKeyPress(key){
   return false;
 }
 document.addEventListener('keydown',e=>{
+  if(document.getElementById('pgal')?.classList.contains('on'))return;   // #459: săgețile răsfoiesc pozele, nu comenzile
   const tag=document.activeElement?.tagName;
   const typing=tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT';
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
