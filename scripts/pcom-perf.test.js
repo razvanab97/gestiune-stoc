@@ -148,7 +148,7 @@ console.log('\n— Aranjarea cardului Previzualizare comenzi —');
   eq('cele 4 valori ale filtrului de status există',['all','unmatched','pending','included'].every(v=>card.includes('<option value="'+v+'">')),true);
   eq('antetul „Lista completă" păstrează clasa pcx-deck-sep (pcxRenderDeck îl ascunde cu deck-ul)',/sepEl\.classList\.contains\('pcx-deck-sep'\)/.test(src),true);
   // rezumatul înlocuiește contoarele care repetau platformele (cu alte numere) și „Debifează toate" (există în bara de jos)
-  const sum=src.slice(src.indexOf('if(counters)counters.innerHTML='),src.indexOf('if(counters)counters.innerHTML=')+900);
+  const sum=src.slice(src.indexOf('if(counters)counters.smoothHTML='),src.indexOf('if(counters)counters.smoothHTML=')+900);
   eq('rezumat: comenzi · linii · incluse, plus avertismentele fără produs / arhivate',/pcomGroups\.length[\s\S]{0,80}comenzi[\s\S]{0,160}linii[\s\S]{0,160}incluse/.test(sum)&&/fără produs/.test(sum)&&/produs arhivat/.test(sum),true);
   eq('contoarele „Total/eMAG/Trendyol" și butonul „Debifează toate" din antet au dispărut',!/pcx-counter">Total/.test(sum)&&!/pcx-deselect-chip/.test(sum),true);
   eq('butonul „Cu stoc sus" are stare proprie („on"), nu stilul de buton mare .btn-acc',/ssBtn\.classList\.toggle\('on',pcxStockSort\)/.test(src),true);

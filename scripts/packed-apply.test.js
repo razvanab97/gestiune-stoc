@@ -14,7 +14,7 @@ const code=grabLine('const PCOM_PACKED_RECENT_MS')+grabLine('let PCOM_PACKED=')+
 function makeEnv(rows,prods){
   const db={rows:rows.map(r=>({...r})),prods:prods.map(p=>({...p})),moves:[],jurnal:[]};
   const P=db.prods.map(p=>({...p}));
-  const els={};const el=id=>els[id]||(els[id]={innerHTML:'',style:{},disabled:true,classList:{contains:()=>false}});
+  const els={};const el=id=>els[id]||(els[id]={innerHTML:'',set smoothHTML(v){this.innerHTML=String(v);},get smoothHTML(){return this.innerHTML;},style:{},disabled:true,classList:{contains:()=>false}});
   const ctx={
     sbReady:true,P,TS:{},pcomRecentApplies:{},pcImpPlatforma:'emag',pcImpParsed:[],pcomApplyInFlight:false,
     document:{getElementById:el},confirmAnswers:[],

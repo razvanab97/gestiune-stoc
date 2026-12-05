@@ -6,7 +6,7 @@ const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lips
 const fns=['esc','fmtQty','parseQtyVal','qty','furnizorDeadlineInfo','furnizorGroupKey','furnizorHasInvoice','productImageTag','fzdSetView','fzdKeyArg','fzdRest','fzdDateShort','fzdDeadline','fzdGroups','fzdThumb','fzdArrivalBtn','fzdToggleOrders','fzdDemandReady','fzdDemand','fzdCover','fzdCoverHtml','fzdProducts','fzdProductHtml','fzdOrderLabel','fzdFacturiBtns','fzdDelBtn','fzdSupplierHtml','fzdOrderHtml','renderFurnizorDashboardCard'];
 let fails=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)fails++;console.log((ok?'OK  ':'FAIL')+' '+n+(ok?'':` — primit ${JSON.stringify(a)}, așteptat ${JSON.stringify(b)}`));};
 function make(P,F,DEM){
-  const host={innerHTML:''};
+  const host={innerHTML:'',set smoothHTML(v){this.innerHTML=String(v);},get smoothHTML(){return this.innerHTML;}};
   const code='const FURNIZOR_NOT_INVOICE_RE=/^(clipboard-|screenshot|screen shot|captur)/i,PRODUCT_IMAGE_PLACEHOLDER="ph.svg",productImageUrls=new Map(),productImageVersion=p=>"",FMTQTY_CACHE=new Map();let FZD_VIEW="prod";const FZD_STATE={liber:["◇","Fără comenzi deschise"],ok:["✓","Comenzile au stoc acum"],drum:["⏳","Acoperite după sosire"],lipsa:["⚠","Nu ajunge nici după sosire"]};let FZD_OPEN=new Set();\n'
     +fns.map(grab).join('\n')+';return{render:renderFurnizorDashboardCard,fzdProducts,fzdGroups,fzdDemand,toggle:fzdToggleOrders,setView:fzdSetView}';
   const localStorage={setItem(){},getItem(){return null}};
