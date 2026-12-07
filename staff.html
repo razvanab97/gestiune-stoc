@@ -828,6 +828,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:460,date:'07.12.2026',text:'🔄 Când Admin schimbă produsul pe o comandă care e deja aici (și o lasă inclusă), comanda arată produsul corect în câteva secunde, fără să mai apeși „↻ Reîncarcă”. Lista nu se mișcă: comanda rămâne pe loc, doar produsul (nume, poză, cantitate) se actualizează, cu mesajul „🔄 Produs actualizat din Admin · #număr”. Dacă tocmai scrii ceva, ecranul se actualizează după ce termini.'},
   {n:459,date:'04.12.2026',text:'🔍 Poza produsului din comandă se deschide acum mare, pe tot ecranul: apeși pe poză, iar dacă produsul are mai multe poze treci de la una la alta cu săgețile ‹ ›, glisând cu degetul stânga/dreapta sau din miniaturile de jos (vezi și „2 / 5” sus). O atingere pe poză o mărește (zoom 2,5×), tragi cu degetul ca s-o muți, încă o atingere revine. „✕ Închide” sau atingerea pe fundal închide; poza la care ai rămas devine poza afișată pe card. Merge la fel la pozele din Stoc/Retur.'},
   {n:458,date:'03.12.2026',text:'⬇ Când mărești poza etichetei AWB (apeși pe miniatură), jos ai acum butonul „⬇ Descarcă AWB”: descarcă eticheta separat, ca PDF de 10 cm lățime, gata de printat. Fereastra are și buton „✕ Închide”.'},
   {n:457,date:'02.12.2026',text:'📦 Verificarea de stoc: fiecare răspuns („Da, N buc.” / „Nu”) rămâne acum în istoricul din Admin, nu doar ultimul. Când răspunsul pune stocul pe 0, mișcarea e marcată „stoc 0”, ca Admin s-o vadă diferit în notificări.'},
@@ -3208,6 +3209,7 @@ async function checkPushSignal(){
     if(lastPushSignal===null){lastPushSignal=v;return;}
     if(v!==lastPushSignal){
       lastPushSignal=v;
+      syncLiveLineFields().catch(e=>console.warn('sincronizare produs eșuată:',e));   // #460: produsul schimbat în Admin apare imediat
       if(activeTab==='products'){refreshProductsTab(true);return;}   // #454: centralizatorul de produse se actualizează singur
       document.getElementById('refresh-ping')?.classList.add('on');
       showToast('📤 Admin a trimis o actualizare — apasă „↻ Reîncarcă” când ești gata');
@@ -3215,6 +3217,48 @@ async function checkPushSignal(){
   }catch(e){/* verificare de fundal, fără zgomot dacă eșuează ocazional */}
 }
 setInterval(checkPushSignal,6000);
+// #460 — cerut direct: „odată ce am schimbat produsul în Admin și s-a dat inclus, să apară imediat pe comanda din Staff produsul corect”.
+// Lista rămâne manuală (nu apar/dispar comenzi sub operator), dar la fiecare semnal din Admin se recitesc DOAR câmpurile de produs ale
+// rândurilor deja afișate și neîmpachetate; dacă s-a schimbat ceva, comanda se redesenează pe loc, în aceeași poziție.
+const LIVE_LINE_FIELDS=['produs_id','produs_nume','cantitate','titlu_extern'];
+function liveLineDiff(rows,fresh){
+  const byId=new Map((fresh||[]).map(r=>[String(r.id),r])),changed=[];
+  (rows||[]).forEach(o=>{
+    const f=byId.get(String(o.id));if(!f)return;
+    const keys=LIVE_LINE_FIELDS.filter(k=>k in f&&String(f[k]??'')!==String(o[k]??''));
+    if(keys.length)changed.push({row:o,fresh:f,keys});
+  });
+  return changed;
+}
+let liveSyncBusy=false;
+async function syncLiveLineFields(){
+  if(liveSyncBusy||refreshInFlight)return 0;
+  const rows=(COMENZI||[]).filter(o=>o&&o.id&&!o.impachetat);
+  if(!rows.length)return 0;
+  liveSyncBusy=true;
+  try{
+    const ids=rows.map(o=>o.id),fresh=[];
+    for(let i=0;i<ids.length;i+=150){
+      const part=ids.slice(i,i+150);
+      fresh.push(...await sb('GET',`platforma_comenzi?id=in.(${part.join(',')})&select=id,${LIVE_LINE_FIELDS.join(',')}`));
+    }
+    const changed=liveLineDiff(rows,fresh);
+    if(!changed.length)return 0;
+    const known=new Set((PRODUSE||[]).map(p=>String(p.id)));
+    const missing=[...new Set(changed.map(c=>c.fresh.produs_id).filter(id=>id!=null&&!known.has(String(id))))];
+    if(missing.length){
+      const pr=await sb('GET',`produse?id=in.(${missing.join(',')})&select=id,name,sku,ean,internal_code,img,images,img_extra,bought,sold,price_buy_ttc,archived`).catch(()=>[]);
+      PRODUSE=PRODUSE.concat((pr||[]).map(p=>({...p,internalCode:p.internal_code})));
+    }
+    changed.forEach(c=>c.keys.forEach(k=>{c.row[k]=c.fresh[k];}));
+    computeOrders();
+    const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+    if(!typing)renderMain();
+    const nums=[...new Set(changed.map(c=>c.row.comanda_id).filter(Boolean))];
+    showToast(`🔄 Produs actualizat din Admin${nums.length?' · #'+nums.slice(0,3).join(', #')+(nums.length>3?' …':''):''}`);
+    return changed.length;
+  }finally{liveSyncBusy=false;}
+}
 // Safari pe iPad nu micșorează mereu corect 100dvh la apariția tastaturii. Folosim viewportul real
 // vizibil, ca bara de Căutare să rămână imediat deasupra tastaturii și textul introdus să se vadă.
 function syncStaffViewport(){
