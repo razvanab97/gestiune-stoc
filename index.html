@@ -3228,6 +3228,11 @@ body .tt-widget .tt-panel{left:calc(100% + 14px);bottom:-84px;width:min(400px,ca
 .aic-ord{display:inline-block;font-family:var(--mono);font-weight:700;font-size:.92em;color:var(--acc);text-decoration:none;background:var(--acc-light);border-radius:6px;padding:0 6px}
 .aic-ord:hover{background:var(--acc);color:#fff}
 .aic-act-btn{font-size:14px;padding:6px 12px;font-weight:600;margin-top:6px}
+.aic-act-note{display:inline-block;font-size:14px;color:var(--t3);margin-top:6px}
+.aic-pending{flex-wrap:wrap}
+.aic-pend-pdf{display:flex;align-items:center;gap:8px;flex:1 1 100%;min-width:0}
+.aic-pend-pdf>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.aic-pend-pdf-ic{font-size:26px}
 .aic-alege{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--b1);border-radius:10px;padding:8px 10px;margin:6px 0}
 .aic-alege .aic-sim-thumb{width:44px;height:44px}
 .aic-alege-tx{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -5290,6 +5295,7 @@ button.pcx-include-btn.included{border-color:var(--gr)}
       <button type="button" class="aiq-act aiq-act-main" onclick="aiChatCreateFromScreenshot('tab')"><span class="aiq-act-ic">📸</span><b>Produs nou din screenshot</b><small>citește titlu, coduri, preț · verifică duplicatele · confirmi tu</small></button>
       <button type="button" class="aiq-act" onclick="document.getElementById('aiq-search').focus()"><span class="aiq-act-ic">⚡</span><b>Caută în stoc</b><small>instant, după nume, SKU, EAN</small></button>
       <button type="button" class="aiq-act" onclick="aiChatOrdersFromInput('tab')"><span class="aiq-act-ic">🔎</span><b>Comenzi pe produs</b><small>din poză, cod sau nume</small></button>
+      <button type="button" class="aiq-act" onclick="aiChatPickAwbPdf('tab')"><span class="aiq-act-ic">📄</span><b>AWB-uri din PDF</b><small>e în sistem? · asociază la o comandă</small></button>
       <button type="button" class="aiq-act" onclick="aiChatQuickSend('Care sunt cele mai vândute produse luna asta?')"><span class="aiq-act-ic">📊</span><b>Vânzări &amp; stoc</b><small>top, preconizări, sub minim</small></button>
     </div>
     <div class="aiq-search"><span>⚡</span><input id="aiq-search" type="search" placeholder="Caută instant în stoc — nume, SKU, EAN, cod furnizor…" autocomplete="off" oninput="aiQuickSearchDebounced('tab')" onkeydown="if(event.key==='Escape'){this.value='';aiQuickSearch('tab');}"><kbd>fără AI · instant</kbd></div>
@@ -5301,8 +5307,9 @@ button.pcx-include-btn.included{border-color:var(--gr)}
     <div class="aic-list" id="aic-list-tab"></div>
     <div class="aic-pending" id="aic-pending-tab" style="display:none"></div>
     <div class="aic-inrow">
-      <button type="button" class="aic-ico-btn" onclick="document.getElementById('aic-img-tab').click()" title="Atașează o poză">📷</button>
-      <input type="file" id="aic-img-tab" accept="image/*" style="display:none" onchange="aiChatPickImage(event,'tab')">
+      <button type="button" class="aic-ico-btn" onclick="document.getElementById('aic-img-tab').click()" title="Atașează o poză sau un PDF (etichete AWB)">📎</button>
+      <input type="file" id="aic-img-tab" accept="image/*,application/pdf" multiple style="display:none" onchange="aiChatPickImage(event,'tab')">
+      <input type="file" id="aic-pdf-tab" accept="application/pdf" multiple style="display:none" onchange="aiChatPickImage(event,'tab')">
       <button type="button" class="aic-ico-btn aic-create-btn" onclick="aiChatCreateFromScreenshot('tab')" title="Creează produs direct dintr-un screenshot">📸</button>
       <input type="file" id="aic-create-img-tab" accept="image/*" style="display:none" onchange="aiChatCreateFromScreenshotFile(event,'tab')">
       <button type="button" class="aic-ico-btn aic-orders-btn" onclick="aiChatOrdersFromInput('tab')" title="Caută comenzile unui produs — arată-i o poză a produsului (📷 sau lipește) și/sau scrie codul/numele în casetă, apoi apasă aici">🔎</button>
@@ -6303,6 +6310,7 @@ poza principală a produsului — orice apel openImgZoom(src) deschide aceeași 
     <div class="aiq-mini-acts">
       <button type="button" class="aiq-chip aiq-chip-main" onclick="aiChatCreateFromScreenshot('popup')" title="Creează produs nou dintr-un screenshot — citește titlu, coduri, preț, verifică duplicatele, confirmi tu">📸 Produs nou</button>
       <button type="button" class="aiq-chip" onclick="aiChatOrdersFromInput('popup')" title="Comenzile unui produs — din poză, cod sau nume">🔎 Comenzi</button>
+      <button type="button" class="aiq-chip" onclick="aiChatPickAwbPdf('popup')" title="Atașează etichete AWB (PDF): sunt în sistem? asociază-le la o comandă">📄 AWB</button>
       <button type="button" class="aiq-chip" onclick="aiChatQuickSend('Care sunt cele mai vândute produse luna asta?')">📊 Top vânzări</button>
       <button type="button" class="aiq-chip" onclick="aiChatQuickSend('Ce produse sunt sub stocul minim?')">📦 Sub minim</button>
     </div>
@@ -6315,8 +6323,9 @@ poza principală a produsului — orice apel openImgZoom(src) deschide aceeași 
     <div class="aic-list aic-list-compact" id="aic-list-popup"></div>
     <div class="aic-pending" id="aic-pending-popup" style="display:none"></div>
     <div class="aic-inrow">
-      <button type="button" class="aic-ico-btn" onclick="document.getElementById('aic-img-popup').click()" title="Atașează o poză">📷</button>
-      <input type="file" id="aic-img-popup" accept="image/*" style="display:none" onchange="aiChatPickImage(event,'popup')">
+      <button type="button" class="aic-ico-btn" onclick="document.getElementById('aic-img-popup').click()" title="Atașează o poză sau un PDF (etichete AWB)">📎</button>
+      <input type="file" id="aic-img-popup" accept="image/*,application/pdf" multiple style="display:none" onchange="aiChatPickImage(event,'popup')">
+      <input type="file" id="aic-pdf-popup" accept="application/pdf" multiple style="display:none" onchange="aiChatPickImage(event,'popup')">
       <button type="button" class="aic-ico-btn aic-create-btn" onclick="aiChatCreateFromScreenshot('popup')" title="Creează produs direct dintr-un screenshot">📸</button>
       <input type="file" id="aic-create-img-popup" accept="image/*" style="display:none" onchange="aiChatCreateFromScreenshotFile(event,'popup')">
       <button type="button" class="aic-ico-btn aic-orders-btn" onclick="aiChatOrdersFromInput('popup')" title="Caută comenzile unui produs — arată-i o poză a produsului (📷 sau lipește) și/sau scrie codul/numele în casetă, apoi apasă aici">🔎</button>
@@ -6339,6 +6348,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:819,date:'2026-12-07',text:'Asistent AI — AWB-uri din PDF, cerut direct: „să putem adăuga PDF-uri — AWB-uri sau altele — și să întrebăm sau să facem lucruri ca: avem acest AWB în sistem? asociază acest AWB la comanda X”. 📎 acceptă acum și PDF-uri (alegere, tragere peste chat, lipire), plus butonul „📄 AWB-uri din PDF” / chip-ul „📄 AWB”. Etichetele se citesc cu același cititor ca „Asociază AWB-uri” (text, numele fișierului, AWB-uri deja cunoscute, AI doar pe paginile rămase); pentru fiecare: AWB, curier, colet N/M, comanda de pe etichetă și unde e AWB-ul în sistem (comanda, produsul, starea: în Staff / împachetată / anulată / neinclusă; găsește și AWB-urile suplimentare și pe cele scrise cu spații). Merge și fără PDF: „avem AWB 7000… în sistem?”. „Asociază AWB-ul la comanda X” (sau o etichetă al cărei AWB nu e pe comanda de pe ea) arată un buton „🔗 Asociază”; nimic nu se scrie fără apăsare + confirmare, iar asocierea e aceeași ca cea manuală din clopoțel (AWB-ul nou devine principal, cel vechi rămâne suplimentar, comanda intră în Staff; poza etichetei se generează din PDF). După asociere, asistentul verifică în bază și spune exact ce a găsit. Răspunsurile sunt scrise de cod, nu de AI. Test: node scripts/ai-awb.test.js.'},
   {n:818,date:'2026-12-07',text:'Poza etichetei AWB nu se mai pierde când comanda e scrisă în bază după citirea etichetei — caz real: comanda Trendyol 11909007905 (colet 38/49) avea AWB-ul, dar în Staff apărea doar iconița de cameră. Eticheta fusese citită la 14:38, iar comanda s-a scris în bază (inclusă) abia la 14:45; poza se genera între timp și se „salva” pe 0 rânduri, fără eroare. Acum, dacă rândul nu există încă, Admin programează completarea din arhiva de pe Mac (Desktop/AWB-uri/procesate) — și la ~20 s după orice trimitere spre Staff, cel mult o dată pe minut, tăcut. Rândurile al căror fișier lipsește din arhivă nu mai recitesc arhiva la fiecare semnal (butonul „🖼️ Completează poze AWB lipsă” încearcă tot). Tot azi: poza produsului „Tava de servit la pat… bambus 50x30x22cm” era un link mort la furnizor (404, singurul din cele 71 de poze Jumbo) — înlocuită cu pozele anunțului propriu eMAG. Test: node scripts/awb-preview-late.test.js.'},
   {n:817,date:'2026-12-07',text:'Staff — produsul schimbat în Admin apare imediat pe comandă — cerut direct: „odată ce am schimbat produsul în admin și s-a dat și inclus, să apară imediat pe comanda din Staff produsul corect”. Baza era deja corectă (rândul primea produsul nou și pleca semnalul către Staff), dar Staff doar aprindea bulina „↻ Reîncarcă” și aștepta. Acum, la fiecare semnal, Staff recitește doar produsul/numele/cantitatea comenzilor neîmpachetate deja afișate și, dacă s-a schimbat ceva, redesenează comanda pe loc (lista nu se reordonează, nu apar/dispar comenzi), cu mesajul „🔄 Produs actualizat din Admin · #număr”. Un produs nou, lipsă din listă, se aduce din bază. Doar citire (Staff #460). Test: node scripts/staff-live-product.test.js.'},
   {n:816,text:'Alegerea produsului pe o comandă (Comenzi Platforme) — cerut direct: „când căutăm, în partea de sus să apară întâi produsele cu stoc care se asociază căutării și după celelalte”. Rezultatele căutării: întâi cele cu stoc, apoi, sub „FĂRĂ STOC”, restul; în fiecare grup ordinea de relevanță rămâne aceeași. Plus, cerut direct („să zboare cele 22 copii vechi moarte”): liniile din previzualizare al căror rând din bază a fost șters, dar comanda e deja APLICATĂ sub alt rând (ex. Trendyol din 30.09, „termen depășit cu 66 de zile”), se scot singure din listă — verificat întâi în bază, stocul nu se atinge.',date:'2026-12-07'},
@@ -32842,6 +32852,62 @@ function pcomCreateVintedLineFromLabel(p){
     awbSourceFile:p.file||'',awbSourcePage:p.page||null,awbCourier:p.courier||''});
   return comandaId;
 }
+// #819: citirea etichetelor din PDF-uri (regex + nume fișier → AWB deja cunoscut → AI pe paginile rămase), scoasă din handleAwbPdfFile
+// ca s-o folosească și Asistentul AI. Întoarce sarcinile {p,text,blob,file,page,pagesCount} în ordinea originală; nu scrie nimic.
+async function awbReadTasksFromFiles(files,onProgress){
+  const awbTasks=[];
+  for(const file of files){
+    const pages=await extractPdfPagesText(file);
+    for(let i=0;i<pages.length;i++){
+      const text=pages[i];
+      let p=parseAwbLabelText(text);
+      if(p&&p.vintedDigitalLabel)p=resolveVintedDigitalLabelMatch(p);
+      if(p&&p.emagHuLabel)p=resolveEmagHuLabelMatch(p);
+      if(p&&p.cargusClickCollectLabel)p=resolveCargusClickCollectMatch(p);
+      if(p&&p.cargusEmagLabel)p=resolveCargusEmagLabelMatch(p);
+      // Un PDF ales manual are un nume de fișier, deci și DPD-ul fără „note:" poate fi
+      // reconciliat când documentul a fost descărcat cu numărul comenzii la începutul numelui.
+      if(p&&p.dpdNeedsFilenameId){const m=file.name.match(/^(\d{6,})/);p=m?{...p,comandaId:m[1]}:null;}
+      // Ultimă soluție, universală — vezi awbFromFilename: dacă textul etichetei nu s-a potrivit cu
+      // NICIUN format cunoscut (ex. etichetă într-o altă limbă, precum Sameday Bulgaria), dar fișierul
+      // e o SINGURĂ etichetă (nu un lot de mai multe pagini), numele fișierului poate da direct
+      // comandaId+AWB, fără să mai depindă deloc de textul/limba etichetei.
+      if(!p&&pages.length===1){const fb=awbFromFilename(file.name);if(fb)p={awb:fb.awb,comandaId:fb.comandaId,courier:fb.courier};}
+      p=awbApplyFilenameOrderId(p,file.name,pages.length);
+      awbTasks.push({p,text,blob:file,file:file.name,page:i+1,pagesCount:pages.length});
+    }
+  }
+  // Pas 2 (lent, CONCURENT, cu limită) — ultima plasă de siguranță AI (text + imagine, vezi
+  // aiFallbackAwbMatch), STRICT pentru paginile nerezolvate încă de pasul 1. Bug real, raportat direct
+  // („se citește PDF-ul, durează prea mult, de ce? repară, să fie mai repede"): fiecare pagină
+  // nerecunoscută trimitea un apel de rețea separat, STRICT secvențial, unul după altul — un lot de 20
+  // de pagini însemna 20 de călătorii dus-întors una după alta. Paginile sunt complet independente
+  // între ele, deci rulate acum concurent, cu o limită (același tipar ca la generarea galeriei AI —
+  // vezi GALLERY_MAX_CONCURRENT), nu toate deodată (ar risca limite de rată pe server).
+  const AWB_AI_MAX_CONCURRENT=3;
+  await awbResolveByKnownAwb(awbTasks,t=>!t.p);   // #783: AWB deja salvat pe o comandă, găsit pe pagină
+  const awbAiPending=awbTasks.filter(t=>!t.p);
+  if(awbAiPending.length){
+    let awbAiIdx=0,awbAiDone=0;
+    const awbAiTotal=awbAiPending.length;
+    // Progres live, cerut direct — „nu putem să vedem în timp real ce AWB citește? sau pentru ce
+    // comandă": înainte, ecranul rămânea blocat pe textul static „Se citește PDF-ul…" până la finalul
+    // ÎNTREGULUI lot, fără niciun semn de viață cât timp AI-ul lucra (partea cea mai lentă). Actualizăm
+    // acum, pe măsură ce FIECARE pagină se rezolvă (indiferent care worker termină primul — vezi pasul
+    // concurent de mai sus), cu AWB-ul și comanda tocmai citite.
+    async function awbAiWorker(){
+      while(awbAiIdx<awbAiPending.length){
+        const t=awbAiPending[awbAiIdx++];
+        t.p=awbApplyFilenameOrderId(await aiFallbackAwbMatch(t.text,t.blob,t.page),t.file,t.pagesCount);
+        awbAiDone++;
+        if(onProgress)onProgress(awbAiDone,awbAiTotal,t);
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(AWB_AI_MAX_CONCURRENT,awbAiPending.length)},awbAiWorker));
+  }
+  await awbResolveByKnownAwb(awbTasks,t=>!t.p||!awbLooksPlausible(t.p.awb,t.p.courier));   // #783: și când AI-ul a citit un cod greșit drept AWB (ex. codul de client ACS)
+  return awbTasks;
+}
 async function handleAwbPdfFile(ev){
   const files=[...ev.target.files].filter(file=>/\.pdf$/i.test(file.name)||file.type==='application/pdf');if(!files.length)return;
   awbFolderFileNames=[];
@@ -32857,57 +32923,7 @@ async function handleAwbPdfFile(ev){
     // Pas 1 (rapid, secvențial) — regex + nume fișier pentru FIECARE pagină, fără AI încă. `awbTasks`
     // păstrează ordinea originală (fișier/pagină), ca rezultatul final să rămână identic, indiferent cât
     // de repede/în ce ordine răspunde AI-ul mai jos.
-    const awbTasks=[];
-    for(const file of files){
-      const pages=await extractPdfPagesText(file);
-      for(let i=0;i<pages.length;i++){
-        const text=pages[i];
-        let p=parseAwbLabelText(text);
-        if(p&&p.vintedDigitalLabel)p=resolveVintedDigitalLabelMatch(p);
-        if(p&&p.emagHuLabel)p=resolveEmagHuLabelMatch(p);
-        if(p&&p.cargusClickCollectLabel)p=resolveCargusClickCollectMatch(p);
-        if(p&&p.cargusEmagLabel)p=resolveCargusEmagLabelMatch(p);
-        // Un PDF ales manual are un nume de fișier, deci și DPD-ul fără „note:" poate fi
-        // reconciliat când documentul a fost descărcat cu numărul comenzii la începutul numelui.
-        if(p&&p.dpdNeedsFilenameId){const m=file.name.match(/^(\d{6,})/);p=m?{...p,comandaId:m[1]}:null;}
-        // Ultimă soluție, universală — vezi awbFromFilename: dacă textul etichetei nu s-a potrivit cu
-        // NICIUN format cunoscut (ex. etichetă într-o altă limbă, precum Sameday Bulgaria), dar fișierul
-        // e o SINGURĂ etichetă (nu un lot de mai multe pagini), numele fișierului poate da direct
-        // comandaId+AWB, fără să mai depindă deloc de textul/limba etichetei.
-        if(!p&&pages.length===1){const fb=awbFromFilename(file.name);if(fb)p={awb:fb.awb,comandaId:fb.comandaId,courier:fb.courier};}
-        p=awbApplyFilenameOrderId(p,file.name,pages.length);
-        awbTasks.push({p,text,blob:file,file:file.name,page:i+1,pagesCount:pages.length});
-      }
-    }
-    // Pas 2 (lent, CONCURENT, cu limită) — ultima plasă de siguranță AI (text + imagine, vezi
-    // aiFallbackAwbMatch), STRICT pentru paginile nerezolvate încă de pasul 1. Bug real, raportat direct
-    // („se citește PDF-ul, durează prea mult, de ce? repară, să fie mai repede"): fiecare pagină
-    // nerecunoscută trimitea un apel de rețea separat, STRICT secvențial, unul după altul — un lot de 20
-    // de pagini însemna 20 de călătorii dus-întors una după alta. Paginile sunt complet independente
-    // între ele, deci rulate acum concurent, cu o limită (același tipar ca la generarea galeriei AI —
-    // vezi GALLERY_MAX_CONCURRENT), nu toate deodată (ar risca limite de rată pe server).
-    const AWB_AI_MAX_CONCURRENT=3;
-    await awbResolveByKnownAwb(awbTasks,t=>!t.p);   // #783: AWB deja salvat pe o comandă, găsit pe pagină
-    const awbAiPending=awbTasks.filter(t=>!t.p);
-    if(awbAiPending.length){
-      let awbAiIdx=0,awbAiDone=0;
-      const awbAiTotal=awbAiPending.length;
-      // Progres live, cerut direct — „nu putem să vedem în timp real ce AWB citește? sau pentru ce
-      // comandă": înainte, ecranul rămânea blocat pe textul static „Se citește PDF-ul…" până la finalul
-      // ÎNTREGULUI lot, fără niciun semn de viață cât timp AI-ul lucra (partea cea mai lentă). Actualizăm
-      // acum, pe măsură ce FIECARE pagină se rezolvă (indiferent care worker termină primul — vezi pasul
-      // concurent de mai sus), cu AWB-ul și comanda tocmai citite.
-      async function awbAiWorker(){
-        while(awbAiIdx<awbAiPending.length){
-          const t=awbAiPending[awbAiIdx++];
-          t.p=awbApplyFilenameOrderId(await aiFallbackAwbMatch(t.text,t.blob,t.page),t.file,t.pagesCount);
-          awbAiDone++;
-          if(parsing)parsing.innerHTML=`<span class="spin"></span> Se citesc etichetele cu AI… ${awbAiDone}/${awbAiTotal}${t.p&&t.p.awb?` — ultima: AWB ${esc(t.p.awb)}${t.p.comandaId?` → comanda ${esc(t.p.comandaId)}`:''}`:` — ${esc(t.file)} p.${t.page} nerecunoscută`}`;
-        }
-      }
-      await Promise.all(Array.from({length:Math.min(AWB_AI_MAX_CONCURRENT,awbAiPending.length)},awbAiWorker));
-    }
-    await awbResolveByKnownAwb(awbTasks,t=>!t.p||!awbLooksPlausible(t.p.awb,t.p.courier));   // #783: și când AI-ul a citit un cod greșit drept AWB (ex. codul de client ACS)
+    const awbTasks=await awbReadTasksFromFiles(files,(done,total,t)=>{if(parsing)parsing.innerHTML=`<span class="spin"></span> Se citesc etichetele cu AI… ${done}/${total}${t.p&&t.p.awb?` — ultima: AWB ${esc(t.p.awb)}${t.p.comandaId?` → comanda ${esc(t.p.comandaId)}`:''}`:` — ${esc(t.file)} p.${t.page} nerecunoscută`}`;});
     // Pas 3 (rapid, secvențial, ordinea originală) — finalizare identică cu ce era înainte imediat după
     // aiFallbackAwbMatch, neschimbată ca logică, doar separată de pasul lent de mai sus.
     for(const t of awbTasks){
@@ -37629,6 +37645,173 @@ function aiChatOpenProductOrders(produsId){
 // mecanism nou de proiectat/întreținut, zero duplicare. Întoarce numărul REAL de linii găsite
 // (invParsed.length, citit direct din starea deja calculată de parseOrderScreenshots) — niciodată
 // inventat de AI (principiul de bază al întregului Asistent AI, vezi antetul fișierului).
+// ── Asistent AI → AWB-uri (Update #819) — cerut direct: „să putem adăuga PDF-uri (AWB-uri sau altele) și să întrebăm sau să facem
+// lucruri ca: avem acest AWB în sistem? asociază acest AWB la comanda X”. Etichetele se citesc cu ACELAȘI cititor ca „Asociază AWB-uri”
+// (awbReadTasksFromFiles), AWB-ul se caută DETERMINIST (bază: awb + awb_extra; memorie: PCOM + ciorna), răspunsul îl scrie codul.
+// Asocierea NU se face din chat direct: apare un buton, iar la apăsare + confirmare se folosește aceeași funcție ca asocierea manuală
+// din clopoțel (associateAwbErrorToOrder → pcomActivateWithAwb: AWB principal nou, cel vechi în awb_extra, comanda reactivată în Staff).
+let aiChatPendingPdfs=[];
+const AI_AWB_ACT={};let aiAwbActSeq=0;
+const AI_AWB_COLS='id,platforma,comanda_id,client_nume,produs_nume,awb,awb_extra,awb_lot,impachetat,impachetat_at,staff_trimis_at,anulata';
+function aiAwbIsPdf(f){return!!f&&(f.type==='application/pdf'||/\.pdf$/i.test(f.name||''));}
+function aiChatAddPendingPdfs(files){
+  const pdfs=[...(files||[])].filter(aiAwbIsPdf);if(!pdfs.length)return 0;
+  aiChatPendingPdfs=aiChatPendingPdfs.concat(pdfs).slice(0,10);aiChatRenderPending();return pdfs.length;
+}
+function aiChatClearPendingPdfs(){aiChatPendingPdfs=[];aiChatRenderPending();}
+function aiAwbLooksLikeQuery(text){return/\bawb/i.test(stripDiacritics(String(text||'')));}
+// Ce vrea omul: asociere (cu comanda țintă) sau doar verificare; plus AWB-urile scrise de mână în mesaj
+function aiAwbParseCommand(text){
+  const raw=String(text||''),t=stripDiacritics(raw).toLowerCase();
+  const asociaza=/\b(asocia\w*|asociez\w*|leag\w*|atribui\w*)\b/.test(t)||/\bpune\w*\b[^\n]{0,30}\bawb/.test(t)&&/\bcomand/.test(t);
+  let target=null;
+  const re=/(?:comand\w*|order|#)\s*(?:nr\.?|numarul|numărul|numar)?\s*:?\s*#?\s*([A-Za-z0-9][A-Za-z0-9\-]{4,40})/gi;let m;
+  while((m=re.exec(raw))){if(/\d{4,}/.test(m[1])){target=m[1];break;}}
+  const awbs=[...new Set((raw.match(/\b[A-Za-z0-9]{8,40}\b/g)||[]).filter(x=>(x.match(/\d/g)||[]).length>=6&&x!==target))];
+  return{asociaza,target,awbs};
+}
+function aiAwbOrdersFromRows(rows){
+  const by=new Map();
+  (rows||[]).forEach(r=>{
+    const k=r.platforma+'|'+r.comanda_id;
+    if(!by.has(k))by.set(k,{platforma:r.platforma,comandaId:String(r.comanda_id),client:r.client_nume||'',produse:[],awb:r.awb||'',awbExtra:Array.isArray(r.awb_extra)?r.awb_extra:[],lot:r.awb_lot||'',anulata:true,impachetat:true,impachetatAt:'',staffTrimis:'',pending:false});
+    const o=by.get(k);
+    if(r.produs_nume&&!o.produse.includes(r.produs_nume))o.produse.push(r.produs_nume);
+    if(!r.anulata)o.anulata=false;
+    if(!r.impachetat&&!r.anulata)o.impachetat=false;
+    if(r.impachetat_at&&r.impachetat_at>o.impachetatAt)o.impachetatAt=r.impachetat_at;
+    if(r.staff_trimis_at&&r.staff_trimis_at>o.staffTrimis)o.staffTrimis=r.staff_trimis_at;
+    if(!o.awb&&r.awb)o.awb=r.awb;if(!o.lot&&r.awb_lot)o.lot=r.awb_lot;
+  });
+  return[...by.values()];
+}
+function aiAwbPendingOrder(it){
+  const prod=it.produsId?(P.find(x=>x.id===it.produsId)?.name||''):'';
+  return{platforma:it.platforma,comandaId:String(it.comandaId),client:it.clientNume||'',produse:[prod||it.titluExtern||''].filter(Boolean),awb:it.awb||'',awbExtra:[],lot:'',anulata:false,impachetat:false,impachetatAt:'',staffTrimis:'',pending:true,produsLipsa:!it.produsId};
+}
+// Comenzile care au deja AWB-ul (principal sau suplimentar): bază, apoi ciorna (comenzi încă neincluse)
+async function aiAwbFindInSystem(awb,dbOnly){
+  const a=String(awb||'').trim(),n=awbNorm(a);if(n.length<6)return[];
+  let rows=[];
+  const qs=[`awb=eq.${encodeURIComponent(a)}`,`awb_extra=cs.${encodeURIComponent(JSON.stringify([a]))}`];
+  if(n!==a)qs.push(`awb=eq.${encodeURIComponent(n)}`,`awb_extra=cs.${encodeURIComponent(JSON.stringify([n]))}`);
+  for(const q of qs){try{rows=rows.concat(await dbGet(`platforma_comenzi?select=${AI_AWB_COLS}&${q}`)||[]);}catch(e){}}
+  // AWB-uri salvate cu spații („67833 5140040 00001…”) — din memorie (PCOM ține doar o parte din comenzi, deci baza rămâne prima sursă)
+  (!dbOnly&&typeof PCOM!=='undefined'?PCOM:[]).forEach(o=>{
+    if(awbNorm(o.awb)===n||(o.awbExtra||[]).some(x=>awbNorm(x)===n))rows.push({platforma:o.platforma,comanda_id:o.comandaId,client_nume:o.clientNume,produs_nume:o.produsNume,awb:o.awb,awb_extra:o.awbExtra,awb_lot:o.awbLot,impachetat:o.impachetat,impachetat_at:o.impachetatAt,staff_trimis_at:o.staffTrimisAt,anulata:o.anulata});
+  });
+  const seen=new Set(),uniq=rows.filter(r=>{const k=r.id!=null?'id'+r.id:r.platforma+'|'+r.comanda_id+'|'+r.produs_nume;if(seen.has(k))return false;seen.add(k);return true;});
+  const out=aiAwbOrdersFromRows(uniq);
+  (!dbOnly&&typeof pcImpParsed!=='undefined'?pcImpParsed:[]).forEach(it=>{
+    if(it._committedId||awbNorm(it.awb)!==n)return;
+    if(!out.some(o=>o.platforma===it.platforma&&o.comandaId===String(it.comandaId)))out.push(aiAwbPendingOrder(it));
+  });
+  return out;
+}
+// Comanda după număr: bază (orice platformă) + ciorna (comenzi încă neincluse)
+async function aiAwbFindOrder(id){
+  id=String(id||'').trim();if(!id)return[];
+  let rows=[];try{rows=await dbGet(`platforma_comenzi?select=${AI_AWB_COLS}&comanda_id=eq.${encodeURIComponent(id)}`)||[];}catch(e){}
+  const out=aiAwbOrdersFromRows(rows);
+  (typeof pcImpParsed!=='undefined'?pcImpParsed:[]).forEach(it=>{
+    if(it._committedId||String(it.comandaId)!==id)return;
+    if(!out.some(o=>o.platforma===it.platforma))out.push(aiAwbPendingOrder(it));
+  });
+  return out;
+}
+function aiAwbStatusText(o){
+  if(o.pending)return`în Comenzi Platforme, încă **neinclusă**${o.produsLipsa?' (fără produs asociat)':''}`;
+  if(o.anulata)return'**anulată**';
+  if(o.impachetat)return`✓ împachetată${o.impachetatAt?' pe '+aiAwbDay(o.impachetatAt):''}`;
+  if(o.staffTrimis)return'📦 în Staff, de împachetat';
+  return'în sistem, netrimisă în Staff';
+}
+function aiAwbDay(iso){try{return new Date(iso).toLocaleDateString('ro-RO',{day:'2-digit',month:'2-digit'});}catch(e){return String(iso).slice(0,10);}}
+function aiAwbOrderLine(o,awbN){
+  const role=awbN&&awbNorm(o.awb)!==awbN&&o.awbExtra.some(x=>awbNorm(x)===awbN)?' (ca AWB suplimentar)':'';
+  return`- ${o.platforma} ${aiOrdersTok(o.platforma,o.comandaId)}${o.client?' · '+o.client:''}${o.produse.length?' · '+o.produse.slice(0,2).join(', ')+(o.produse.length>2?' …':''):''} — ${aiAwbStatusText(o)}${o.lot?` · colet ${o.lot}`:''}${role}`;
+}
+function aiAwbAddAction(lab,o){
+  const k='a'+(++aiAwbActSeq);
+  AI_AWB_ACT[k]={awb:lab.awb,courier:lab.courier||'',file:lab.file||null,page:lab.page||null,lot:lab.lot||'',blob:lab.blob||null,comandaId:o.comandaId,platforma:o.platforma,pending:!!o.pending,oldAwb:o.awb||''};
+  return`[[awbasoc:${k}]]`;
+}
+function aiAwbAssocBtnHtml(k){
+  const a=AI_AWB_ACT[k];
+  if(!a)return'<span class="aic-act-note">(butonul de asociere a expirat — atașează din nou eticheta)</span>';
+  if(a.done)return`<span class="aic-act-note">✓ AWB ${esc(a.awb)} asociat la #${esc(a.comandaId)}</span>`;
+  return`<button type="button" class="btn aic-act-btn" onclick="aiAwbDoAssociate('${k}',this)">🔗 Asociază AWB ${esc(a.awb)} la ${esc(a.platforma)} #${esc(a.comandaId)}${a.oldAwb&&awbNorm(a.oldAwb)!==awbNorm(a.awb)?` (înlocuiește ${esc(a.oldAwb)})`:''}</button>`;
+}
+async function aiAwbDoAssociate(k,btn){
+  const a=AI_AWB_ACT[k];if(!a||a.done)return;
+  const replace=a.oldAwb&&awbNorm(a.oldAwb)!==awbNorm(a.awb);
+  if(!confirm(`Asociez AWB ${a.awb} la comanda ${a.platforma} #${a.comandaId}?\n\n• comanda intră (sau revine) în Staff, la împachetat${replace?`\n• AWB-ul vechi (${a.oldAwb}) rămâne păstrat ca AWB suplimentar`:''}${a.pending?'\n• comanda e încă neinclusă — se include acum':''}`))return;
+  if(btn){btn.disabled=true;btn.textContent='Se asociază…';}
+  await associateAwbErrorToOrder({awb:a.awb,courier:a.courier,source_file:a.file,source_page:a.page,lot:a.lot},{comandaId:a.comandaId,platforma:a.platforma,_pending:a.pending});
+  if(a.blob&&a.page)generateAwbPreviewInBackground(a.blob,a.page,a.awb,a.comandaId,a.platforma).catch(()=>{});
+  // verificare în bază, nu „am trimis cererea”: AWB-ul chiar e acum pe comanda aleasă?
+  const hits=await aiAwbFindInSystem(a.awb,true);   // DOAR baza: memoria e deja actualizată de asociere, chiar dacă scrierea a eșuat
+  const ok=hits.some(o=>o.comandaId===String(a.comandaId)&&o.platforma===a.platforma&&!o.pending);
+  if(ok)a.done=true;else if(btn){btn.disabled=false;btn.textContent='🔗 Încearcă din nou';}
+  await aiChatPersist('asistent',ok?`✓ AWB **${a.awb}** e acum pe comanda ${aiOrdersTok(a.platforma,a.comandaId)} — verificat în bază. Comanda e în Staff, la împachetat.`:`Nu am putut confirma asocierea AWB ${a.awb} la #${a.comandaId} — verifică în Comenzi Platforme.`,'awb');
+  renderAiChat();
+}
+// Răspunsul pentru o etichetă / un AWB: unde e în sistem + ce se poate face
+async function aiAwbDescribeLabel(lab,cmd){
+  const L=[];const head=`${lab.page?`📄 ${lab.file?lab.file+' · ':''}p.${lab.page}`:'🔎'}${lab.lot?` · colet ${lab.lot}`:''}`;
+  if(!lab.awb){
+    L.push(`${head} — **nu am putut citi AWB-ul** de pe etichetă.${lab.comandaId?` Pare comanda #${lab.comandaId}.`:''} Scrie-mi AWB-ul de pe ea, ex. „asociază AWB 7000… la comanda X”.`);
+    return L;
+  }
+  L.push(`${head} — AWB **${lab.awb}**${lab.courier?` (${lab.courier})`:''}${lab.comandaId?` · pe etichetă: comanda ${lab.comandaId}`:''}`);
+  const hits=await aiAwbFindInSystem(lab.awb),n=awbNorm(lab.awb);
+  if(hits.length){
+    L.push(hits.filter(o=>!o.pending).length?'✓ **Da, e în sistem**:':'⚠ E doar în ciorna din Comenzi Platforme (comandă neinclusă):');
+    hits.forEach(o=>L.push(aiAwbOrderLine(o,n)));
+  }else L.push('✗ **Nu e pe nicio comandă** din sistem.');
+  // Ținta: comanda cerută explicit, altfel cea de pe etichetă (doar dacă AWB-ul nu e deja pe ea)
+  const targetId=cmd.target||(lab.comandaId&&!hits.some(o=>o.comandaId===String(lab.comandaId))?lab.comandaId:null);
+  if(!targetId)return L;
+  if(hits.some(o=>o.comandaId===String(targetId)&&!o.pending)){if(cmd.target)L.push(`AWB-ul e deja pe comanda #${targetId} — nu e nimic de asociat.`);return L;}
+  const ords=(await aiAwbFindOrder(targetId)).filter(o=>!o.anulata);
+  if(!ords.length){L.push(`Comanda **#${targetId}** nu există în sistem (nici în bază, nici în Comenzi Platforme) — adu comenzile din Comenzi Platforme, apoi încearcă din nou.`);return L;}
+  L.push(cmd.target?`Comanda **#${targetId}**:`:`Comanda de pe etichetă, **#${targetId}**:`);
+  ords.forEach(o=>{L.push(aiAwbOrderLine(o,null)+(o.awb?` · AWB acum: ${o.awb}`:' · fără AWB'));L.push(aiAwbAddAction(lab,o));});
+  if(hits.some(o=>!o.pending))L.push('⚠ Atenție: același AWB e deja pe altă comandă (mai sus) — asociază doar dacă ești sigur că acolo a fost o greșeală.');
+  return L;
+}
+async function aiAwbChatRun({text,pdfs}){
+  const cmd=aiAwbParseCommand(text);
+  const labels=[];
+  if(pdfs&&pdfs.length){
+    aiChatSetStep(`Citesc ${pdfs.length===1?'PDF-ul':pdfs.length+' PDF-uri'}…`);
+    const tasks=await awbReadTasksFromFiles(pdfs,(d,t)=>{aiChatCurStep=`Citesc etichetele cu AI… ${d}/${t}`;renderAiChat(true);});
+    tasks.forEach(t=>{
+      const p=t.p&&!t.p.courierCanceled&&awbLooksPlausible(t.p.awb,t.p.courier)?t.p:null;
+      labels.push({awb:p?p.awb:'',courier:p?p.courier||'':'',comandaId:p&&p.comandaId?String(p.comandaId):(t.p&&t.p.comandaId?String(t.p.comandaId):''),file:t.file,page:t.page,blob:t.blob,lot:awbLotFromText(t.text,t.file),canceled:!!(t.p&&t.p.courierCanceled)});
+    });
+  }
+  cmd.awbs.forEach(a=>{if(!labels.some(l=>awbNorm(l.awb)===awbNorm(a)))labels.push({awb:a,courier:'',comandaId:'',file:'',page:null,blob:null,lot:''});});
+  aiChatSetStep('Caut AWB-urile în comenzi…');
+  if(!labels.length){
+    await aiChatPersist('asistent',cmd.target?`Ce AWB asociez la comanda #${cmd.target}? Atașează eticheta (PDF) sau scrie numărul AWB în mesaj.`:'Atașează eticheta AWB (📎 PDF) sau scrie numărul AWB, ex. „avem AWB 7000189853622 în sistem?”.','awb');
+    return;
+  }
+  // Asociere spre O comandă: are sens doar pentru un singur AWB; la mai multe, ținta nu se aplică orbește tuturor
+  const withAwb=labels.filter(l=>l.awb);
+  if(cmd.target&&withAwb.length>1){
+    await aiChatPersist('asistent',`Am găsit **${withAwb.length} AWB-uri**, dar o singură comandă (#${cmd.target}). Spune-mi care AWB merge pe ea (ex. „asociază AWB ${withAwb[0].awb} la comanda ${cmd.target}”) — mai jos e situația fiecăruia.`,'awb');
+    cmd.target=null;
+  }
+  const out=[];let found=0,missing=0;
+  for(const lab of labels.slice(0,60)){
+    if(lab.canceled){out.push(`📄 p.${lab.page} — etichetă **anulată** de curier${lab.awb?` (AWB ${lab.awb})`:''}.`);continue;}
+    const L=await aiAwbDescribeLabel(lab,cmd);out.push(L.join('\n'));
+    if(lab.awb){if(L.some(x=>x.startsWith('✓ **Da')))found++;else missing++;}
+  }
+  const sum=labels.length>1?`**${labels.length} etichete** · ${found} în sistem · ${missing} lipsă${labels.length-found-missing?` · ${labels.length-found-missing} necitite/anulate`:''}\n`:'';
+  await aiChatPersist('asistent',sum+out.join('\n\n'),'awb');
+}
 async function aiChatAddStockFromImage(imageDataUrl){
   const mt=imageDataUrl.match(/data:(image\/\w+);/)?.[1]||'image/jpeg';
   const b64=imageDataUrl.split(',')[1];
@@ -37666,18 +37849,24 @@ function aiChatLooksLikeCreate(text){
 }
 async function aiChatSend(textRaw){
   const text=String(textRaw||'').trim();
-  if(!text&&!aiChatPendingImage)return;
+  if(!text&&!aiChatPendingImage&&!aiChatPendingPdfs.length)return;
   if(aiChatBusy)return;
   aiChatBusy=true;aiChatStepsLog=[];aiChatCurStep='';
   const imageDataUrl=aiChatPendingImage;
+  const pdfs=aiChatPendingPdfs;aiChatPendingPdfs=[];
   aiChatPendingImage='';aiChatRenderPending();
   await aiChatEnsureHistory();
   // Context-ul se citește ÎNAINTE de a persista mesajul curent (altfel s-ar duplica pe el însuși la
   // coada contextului, trimis deja separat ca întrebare principală).
   const context=aiChatRecentContext();
-  await aiChatPersist('user',text||'(poză atașată)','');
+  await aiChatPersist('user',(text||(pdfs.length?'':'(poză atașată)'))+(pdfs.length?`${text?'\n':''}📄 ${pdfs.map(f=>f.name).join(', ')}`:''),'');
   renderAiChat();
   try{
+    // #819: PDF atașat sau întrebare despre un AWB → fluxul AWB (fără clasificare AI; răspunsul îl scrie codul)
+    if(pdfs.length||(!imageDataUrl&&aiAwbLooksLikeQuery(text))){
+      await aiAwbChatRun({text,pdfs});
+      aiChatBusy=false;aiChatCurStep='';aiChatStepsLog=[];renderAiChat();return;
+    }
     // #804: poză + „creează produs” / doar un preț / fără text → direct pe creare, fără apelul AI de clasificare (cu ~2-4 s mai repede)
     const fastCreate=!!imageDataUrl&&aiChatLooksLikeCreate(text);
     aiChatSetStep(fastCreate?'Citesc screenshot-ul produsului…':'Înțeleg întrebarea…');
@@ -37886,6 +38075,8 @@ function aiChatFormatMsgHtml(t){
     if(pcomM){blocks.push({btn:`<button type="button" class="btn aic-act-btn" onclick="aiChatOpenProductOrders(${Number(pcomM[1])})" title="Comenzi Platforme arată doar comenzile încă în lucru; cele deja împachetate le găsești căutând numărul comenzii">📋 Comenzile în lucru, în Comenzi Platforme</button>`});return;}
     const cmdM=line.match(/^\[\[comenzi:(\d+)\]\]$/);
     if(cmdM){blocks.push({btn:`<button type="button" class="btn aic-act-btn" onclick="aiChatOrdersForProduct(${Number(cmdM[1])})">🔎 Vezi comenzile acestui produs</button>`});return;}
+    const asocM=line.match(/^\[\[awbasoc:(a\d+)\]\]$/);   // #819: buton „Asociază AWB la comanda” (acțiunea trăiește doar în sesiunea curentă)
+    if(asocM){blocks.push({btn:aiAwbAssocBtnHtml(asocM[1])});return;}
     const altM=line.match(/^\[\[alege:(\d+)\|([^\]]*)\]\]$/);
     if(altM){blocks.push({btn:aiChatPickProductHtml(Number(altM[1]),altM[2])});return;}
     // Grafic inline, rundă 2 — un rând „[[chart:produsId|categorie]]" (scris STRICT de cod, vezi
@@ -38074,15 +38265,17 @@ function aiChatDragOver(e){if([...(e.dataTransfer?.items||[])].some(i=>i.kind===
 function aiChatDragLeave(e){if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.classList.remove('drag');}
 async function aiChatDrop(e,source){
   e.preventDefault();e.currentTarget.classList.remove('drag');source=source||'tab';
-  const f=[...(e.dataTransfer?.files||[])].find(x=>x.type.startsWith('image/'));
-  if(!f){toast('Trage o poză (PNG/JPG)','err');return;}
-  await aiChatSetPendingImageFromBlob(f);document.getElementById('aic-input-'+source)?.focus();
+  const all=[...(e.dataTransfer?.files||[])],nPdf=aiChatAddPendingPdfs(all);   // #819: și PDF-uri (etichete AWB)
+  const f=all.find(x=>x.type.startsWith('image/'));
+  if(!f&&!nPdf){toast('Trage o poză (PNG/JPG) sau un PDF','err');return;}
+  if(f)await aiChatSetPendingImageFromBlob(f);
+  document.getElementById('aic-input-'+source)?.focus();
 }
 document.addEventListener('paste',e=>{
   const pg=document.getElementById('page-asistent');if(!pg||!pg.classList.contains('on'))return;
   const t=e.target;if(t&&(t.tagName==='TEXTAREA'||t.tagName==='INPUT'||t.isContentEditable))return;
   if(document.getElementById('ov')?.classList.contains('on'))return;
-  if([...(e.clipboardData?.items||[])].some(i=>i.type.startsWith('image/'))){aiChatPasteImage(e,'tab');document.getElementById('aic-input-tab')?.focus();}
+  if([...(e.clipboardData?.items||[])].some(i=>i.type.startsWith('image/'))||[...(e.clipboardData?.files||[])].some(aiAwbIsPdf)){aiChatPasteImage(e,'tab');document.getElementById('aic-input-tab')?.focus();}
 });
 // ── Input (text + poză, ambele suprafețe) ──
 function aiChatInputKeydown(e,source){
@@ -38095,10 +38288,16 @@ function aiChatSendFrom(source){
   aiChatSend(text);
 }
 async function aiChatPickImage(ev,source){
-  const file=ev.target.files[0];ev.target.value='';
-  if(file)await aiChatSetPendingImageFromBlob(file);
+  const files=[...(ev.target.files||[])];ev.target.value='';
+  aiChatAddPendingPdfs(files);   // #819: PDF-uri (etichete AWB)
+  const img=files.find(f=>f.type.startsWith('image/'));
+  if(img)await aiChatSetPendingImageFromBlob(img);
+  if(files.length)document.getElementById('aic-input-'+source)?.focus();
 }
+function aiChatPickAwbPdf(source){document.getElementById('aic-pdf-'+source)?.click();}
 async function aiChatPasteImage(ev,source){
+  const pdfs=[...(ev.clipboardData?.files||[])].filter(aiAwbIsPdf);
+  if(pdfs.length){ev.preventDefault();aiChatAddPendingPdfs(pdfs);return;}   // #819
   const item=[...(ev.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));
   if(!item)return;
   ev.preventDefault();
@@ -38115,9 +38314,10 @@ function aiChatRenderPending(){
   ['tab','popup'].forEach(source=>{
     const el=document.getElementById(`aic-pending-${source}`);
     if(!el)return;
-    if(!aiChatPendingImage){el.style.display='none';el.innerHTML='';return;}
+    const pdfH=aiChatPendingPdfs.length?`<div class="aic-pend-pdf"><span class="aic-pend-pdf-ic">📄</span><span>${aiChatPendingPdfs.length===1?esc(aiChatPendingPdfs[0].name):aiChatPendingPdfs.length+' PDF-uri'} — întreabă „e în sistem?” sau „asociază la comanda X”, ori apasă direct</span><button type="button" class="aic-pend-act" onclick="aiChatSendFrom('${source}')">🔎 Verifică AWB-urile</button><button type="button" class="aic-pend-x" onclick="aiChatClearPendingPdfs()" title="Elimină PDF-urile">✕</button></div>`:'';
+    if(!aiChatPendingImage){if(!pdfH){el.style.display='none';el.innerHTML='';return;}el.style.display='flex';el.innerHTML=pdfH;return;}
     el.style.display='flex';
-    el.innerHTML=`<img src="${esc(aiChatPendingImage)}"><span>Poză atașată — ce fac cu ea?</span><button type="button" class="aic-pend-act" onclick="aiChatCreateFromScreenshot('${source}')" title="Creează produs nou (prețul scris în casetă se preia)">📸 Produs nou</button><button type="button" class="aic-pend-act" onclick="aiChatOrdersFromInput('${source}')">🔎 Comenzi</button><button type="button" class="aic-pend-x" onclick="aiChatClearPendingImage()" title="Elimină poza">✕</button>`;
+    el.innerHTML=pdfH+`<img src="${esc(aiChatPendingImage)}"><span>Poză atașată — ce fac cu ea?</span><button type="button" class="aic-pend-act" onclick="aiChatCreateFromScreenshot('${source}')" title="Creează produs nou (prețul scris în casetă se preia)">📸 Produs nou</button><button type="button" class="aic-pend-act" onclick="aiChatOrdersFromInput('${source}')">🔎 Comenzi</button><button type="button" class="aic-pend-x" onclick="aiChatClearPendingImage()" title="Elimină poza">✕</button>`;
   });
 }
 function aiChatClearPendingImage(){aiChatPendingImage='';aiChatRenderPending();}
@@ -38172,6 +38372,8 @@ document.addEventListener('paste',ev=>{
   const tabOn=document.getElementById('page-asistent')?.classList.contains('on');
   const popupOn=document.getElementById('aic-widget')?.classList.contains('on');
   if(!tabOn&&!popupOn)return;
+  const pdfs=[...(ev.clipboardData?.files||[])].filter(aiAwbIsPdf);
+  if(pdfs.length){ev.preventDefault();aiChatAddPendingPdfs(pdfs);return;}   // #819
   const item=[...(ev.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));
   if(!item)return;
   ev.preventDefault();
