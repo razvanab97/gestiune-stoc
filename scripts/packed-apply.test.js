@@ -7,16 +7,16 @@ const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const grabFn=n=>{let i=src.indexOf('async function '+n+'(');if(i<0)i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',src.indexOf(')',i));for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1);}}throw new Error('neînchis '+n);};
 const grabLine=pfx=>{const i=src.indexOf(pfx);if(i<0)throw new Error('lipsește '+pfx);return src.slice(i,src.indexOf('\n',i)+1);};
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
-const fns=['pcomPackedPendingFilter','pcomPackedSplit','pcomLoadPackedPending','pcomPackedMatchesLine','pcomPackedRowForLine','pcomApplyPackedRows','pcomPackedConfirmText','pcomApplyPackedPending','renderPcxPackedPending','applyPcomImport','stockClampSold'];
-const code=grabLine('const PCOM_PACKED_RECENT_MS')+grabLine('let PCOM_PACKED=')+fns.map(grabFn).join('\n')+
+const fns=['pcxMktOf','pcxMktOn','pcxInMkt','pcxLineInMkt','pcxMktLabel','pcxPackedSplitMkt','pcxRenderMkt','pcomPackedPendingFilter','pcomPackedSplit','pcomLoadPackedPending','pcomPackedMatchesLine','pcomPackedRowForLine','pcomApplyPackedRows','pcomPackedConfirmText','pcomApplyPackedPending','renderPcxPackedPending','applyPcomImport','stockClampSold'];
+const code=grabLine('const PCX_MKTS=')+grabLine('let pcxMkt=')+grabLine('const PCOM_PACKED_RECENT_MS')+grabLine('let PCOM_PACKED=')+fns.map(grabFn).join('\n')+
   ';return{pcomPackedSplit,pcomApplyPackedPending,applyPcomImport,pcomPackedRowForLine,pcomLoadPackedPending,renderPcxPackedPending,get PCOM_PACKED(){return PCOM_PACKED},get pcImpParsed(){return pcImpParsed},set pcImpParsed(v){pcImpParsed=v}}';
 
 function makeEnv(rows,prods){
   const db={rows:rows.map(r=>({...r})),prods:prods.map(p=>({...p})),moves:[],jurnal:[]};
   const P=db.prods.map(p=>({...p}));
-  const els={};const el=id=>els[id]||(els[id]={innerHTML:'',set smoothHTML(v){this.innerHTML=String(v);},get smoothHTML(){return this.innerHTML;},style:{},disabled:true,classList:{contains:()=>false}});
+  const els={};const el=id=>els[id]||(els[id]={innerHTML:'',set smoothHTML(v){this.innerHTML=String(v);},get smoothHTML(){return this.innerHTML;},style:{},dataset:{},disabled:true,classList:{contains:()=>false}});
   const ctx={
-    sbReady:true,P,TS:{},pcomRecentApplies:{},pcImpPlatforma:'emag',pcImpParsed:[],pcomApplyInFlight:false,
+    USE_PCOM_REDESIGN:true,sbReady:true,P,TS:{},pcomRecentApplies:{},pcImpPlatforma:'emag',pcImpParsed:[],pcomApplyInFlight:false,
     document:{getElementById:el},confirmAnswers:[],
     dbGet:async url=>{if(!url.startsWith('platforma_comenzi?impachetat=eq.true'))throw new Error('url '+url);return db.rows.filter(r=>r.impachetat===true&&r.staff_finalizat_at&&r.efecte_aplicate===false&&r.anulata===false&&r.staff_blocked===false&&r.produs_id!=null).map(r=>({...r}));},
     dbPatch:async(url,body)=>{
@@ -41,12 +41,12 @@ async function main(){
   const now=Date.parse('2026-12-02T15:00:00Z');const realNow=Date.now;Date.now=()=>now;
   const R=(id,o)=>({id,platforma:'emag',comanda_id:String(1000+id),pnk:'PNK'+id,produs_id:1,produs_nume:'Prod',cantitate:1,data:'2026-12-01',impachetat:true,impachetat_at:'2026-12-02T10:00:00Z',staff_finalizat_at:'2026-12-02T10:00:00Z',efecte_aplicate:false,anulata:false,staff_blocked:false,fara_stoc:false,...o});
   const prods=[{id:1,name:'Prod 1',bought:10,sold:2},{id:2,name:'Prod 2',bought:1,sold:1},{id:3,name:'Prod 3',bought:5,sold:0}];
-  const rows=[R(1),R(2,{produs_id:3,cantitate:2}),R(3,{produs_id:2,fara_stoc:true}),R(4,{impachetat_at:'2026-11-26T12:00:00Z'}),R(5,{data:'2026-01-02'}),R(6,{produs_id:99}),
+  const rows=[R(1),R(2,{produs_id:3,cantitate:2}),R(3,{produs_id:2,fara_stoc:true}),R(4,{impachetat_at:'2026-11-20T12:00:00Z'}),R(5,{data:'2026-01-02'}),R(6,{produs_id:99}),
     R(7,{efecte_aplicate:true}),R(8,{anulata:true}),R(9,{staff_blocked:true}),R(10,{impachetat:false}),R(11,{staff_finalizat_at:null})];
 
   console.log('— Împărțirea —');
   {const {api,P}=makeEnv(rows,prods);const sp=api.pcomPackedSplit(rows,P,now);
-   eq('ready = împachetate în ultimele 3 zile (inclusiv „fără stoc”)',sp.ready.map(x=>x.r.id),[1,2,3]);
+   eq('ready = împachetate în ultimele 7 zile (inclusiv „fără stoc”)',sp.ready.map(x=>x.r.id),[1,2,3]);
    eq('old = împachetate mai demult',sp.old.map(x=>x.r.id),[4]);
    eq('review = comandă din ianuarie / produs lipsă',sp.review.map(x=>[x.r.id,/comanda e din 02\.01\.2026/.test(x.why)||x.why]),[[5,true],[6,'produsul nu mai e în listă']]);}
 
@@ -81,6 +81,14 @@ async function main(){
   {const {api,el}=makeEnv(rows,prods);await api.pcomLoadPackedPending(true);const h=el('pcx-packed-pending').innerHTML;
    eq('arată 3 de aplicat, 1 veche, 2 de verificat',[h.includes('🧾 3 linii'),h.includes('Aplică acum (3)'),h.includes('⏳ 1 mai vechi'),h.includes('🔎 2 de verificat')],[true,true,true,true]);
    eq('butonul „Aplică import” devine activ chiar fără previzualizare',el('pcx-apply-btn').disabled,false);}
+
+  console.log('\n— Marketplace ales (#815) —');
+  {const mrows=[R(1),R(2,{platforma:'trendyol',comanda_id:'T2'}),R(3,{platforma:'vinted',comanda_id:'V3'})];
+   const {db,api,el}=makeEnv(mrows,prods);
+   await api.applyPcomImport();
+   eq('pe eMAG se aplică DOAR rândul eMAG; Trendyol și Vinted rămân neatinse',db.rows.filter(r=>r.efecte_aplicate===true).map(r=>r.platforma),['emag']);
+   const btns=el('pcx-mkt').innerHTML;
+   eq('butoanele arată ce mai e de aplicat pe celelalte',[btns.includes('data-mkt="trendyol"'),/Trendyol[\s\S]*?🧾 1 de aplicat/.test(btns),/Vinted &amp; OLX|Vinted & OLX/.test(btns)],[true,true,true]);}
 
   const ri=process.argv.indexOf('--real');
   if(ri>0){console.log('\n— Date reale —');

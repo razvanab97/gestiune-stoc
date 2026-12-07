@@ -21,7 +21,7 @@ function world(opts={}){
     mk({}),                                 // doar bifată, necomisă
     {include:false,produsId:1,_committedId:null}, // neinclusă — nu se atinge
     mk({_committing:true})];                // în curs de scriere — nu se atinge
-  const env={PCOM,pcImpParsed,
+  const env={PCOM,pcImpParsed,pcxLineInMkt:()=>true,
     toast:(m,t)=>log.push(['toast',t||'ok',m]),confirm:m=>{log.push(['confirm',m]);return opts.confirm!==false;},
     renderPcomImportPreview(){},
     dbDelete:async p=>{const id=Number(p.match(/id=eq\.(\d+)/)[1]);log.push(['DELETE',id]);if(id===opts.failId)throw new Error('rețea');return[];},
