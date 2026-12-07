@@ -6339,6 +6339,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:818,date:'2026-12-07',text:'Poza etichetei AWB nu se mai pierde când comanda e scrisă în bază după citirea etichetei — caz real: comanda Trendyol 11909007905 (colet 38/49) avea AWB-ul, dar în Staff apărea doar iconița de cameră. Eticheta fusese citită la 14:38, iar comanda s-a scris în bază (inclusă) abia la 14:45; poza se genera între timp și se „salva” pe 0 rânduri, fără eroare. Acum, dacă rândul nu există încă, Admin programează completarea din arhiva de pe Mac (Desktop/AWB-uri/procesate) — și la ~20 s după orice trimitere spre Staff, cel mult o dată pe minut, tăcut. Rândurile al căror fișier lipsește din arhivă nu mai recitesc arhiva la fiecare semnal (butonul „🖼️ Completează poze AWB lipsă” încearcă tot). Tot azi: poza produsului „Tava de servit la pat… bambus 50x30x22cm” era un link mort la furnizor (404, singurul din cele 71 de poze Jumbo) — înlocuită cu pozele anunțului propriu eMAG. Test: node scripts/awb-preview-late.test.js.'},
   {n:817,date:'2026-12-07',text:'Staff — produsul schimbat în Admin apare imediat pe comandă — cerut direct: „odată ce am schimbat produsul în admin și s-a dat și inclus, să apară imediat pe comanda din Staff produsul corect”. Baza era deja corectă (rândul primea produsul nou și pleca semnalul către Staff), dar Staff doar aprindea bulina „↻ Reîncarcă” și aștepta. Acum, la fiecare semnal, Staff recitește doar produsul/numele/cantitatea comenzilor neîmpachetate deja afișate și, dacă s-a schimbat ceva, redesenează comanda pe loc (lista nu se reordonează, nu apar/dispar comenzi), cu mesajul „🔄 Produs actualizat din Admin · #număr”. Un produs nou, lipsă din listă, se aduce din bază. Doar citire (Staff #460). Test: node scripts/staff-live-product.test.js.'},
   {n:816,text:'Alegerea produsului pe o comandă (Comenzi Platforme) — cerut direct: „când căutăm, în partea de sus să apară întâi produsele cu stoc care se asociază căutării și după celelalte”. Rezultatele căutării: întâi cele cu stoc, apoi, sub „FĂRĂ STOC”, restul; în fiecare grup ordinea de relevanță rămâne aceeași. Plus, cerut direct („să zboare cele 22 copii vechi moarte”): liniile din previzualizare al căror rând din bază a fost șters, dar comanda e deja APLICATĂ sub alt rând (ex. Trendyol din 30.09, „termen depășit cu 66 de zile”), se scot singure din listă — verificat întâi în bază, stocul nu se atinge.',date:'2026-12-07'},
   {n:815,text:'Comenzi Platforme pe marketplace + „Aplică import” reparat — cerut direct: „rămân comenzi împachetate și fără aplică import… vom împărți pagina pe fiecare marketplace: eMAG 1, Trendyol 2, Vinted și OLX 3”. (1) Cauza: butonul aplica automat doar comenzile împachetate în ultimele 3 zile; cele de vineri treceau luni la „mai vechi” (alt buton, ușor de ratat) — pragul e acum 7 zile. (2) Sus pe pagină: eMAG · Trendyol · Vinted & OLX (click sau tastele 1/2/3), cu numărul de comenzi și câte au rămas de aplicat pe fiecare. Lista, contoarele, banda „împachetate neaplicate”, Selectează/Debifează/Golește, zona de import și „Aplică import” lucrează DOAR pe marketplace-ul ales; celelalte rămân neatinse. Alegerea se ține minte.',date:'2026-12-07'},
@@ -10352,7 +10353,7 @@ function staffAffectingWrite(method,path,body){
 let staffSignalTimer=null;
 function staffSignalSoon(){
   clearTimeout(staffSignalTimer);
-  staffSignalTimer=setTimeout(()=>{try{pushStaffRefresh(true);}catch(e){}},3000);   // un singur semnal pentru tot un lot (ex. rutina zilnică: zeci de comenzi)
+  staffSignalTimer=setTimeout(()=>{try{pushStaffRefresh(true);}catch(e){}try{awbPreviewBackfillSoon();}catch(e){}},3000);   // un singur semnal pentru tot un lot (ex. rutina zilnică: zeci de comenzi)
 }
 const dbGet=(path)=>sb('GET',path);
 // Bug real, descoperit direct, în timp ce preconizarea nouă de pe Dashboard arăta 0 pentru noiembrie 2025
@@ -10472,7 +10473,10 @@ async function generateAwbPreviewInBackground(blob,pageNum,awb,comandaId,platfor
     try{
       const dataUrl=await renderPdfPageToImageDataUrl(blob,pageNum);
       const url=await uploadAwbPreviewToStorage(dataUrl);
-      await patchAwbWithSource(`comanda_id=eq.${encodeURIComponent(comandaId)}&platforma=eq.${encodeURIComponent(platforma)}&awb=eq.${encodeURIComponent(awb)}`,{awb_preview_url:url});
+      const hit=await patchAwbWithSource(`comanda_id=eq.${encodeURIComponent(comandaId)}&platforma=eq.${encodeURIComponent(platforma)}&awb=eq.${encodeURIComponent(awb)}`,{awb_preview_url:url});
+      // #818: rândul poate să nu existe ÎNCĂ (comanda se scrie în bază abia când e inclusă, uneori minute mai târziu — cazul 38/49
+      // din 07.12). PATCH pe 0 rânduri „reușea” tăcut și poza se pierdea; acum programăm completarea din arhivă (awbPreviewBackfillSoon).
+      if(Array.isArray(hit)&&!hit.length){awbPreviewBackfillSoon();return false;}
       return true;
     }catch(e){
       if(attempt===4)console.warn('Previzualizare AWB eșuată (fără impact asupra asocierii AWB în sine):',e);
@@ -33000,6 +33004,15 @@ function romaniaDayOf(isoUtc){
   catch(e){return String(isoUtc).slice(0,10);}
 }
 let awbPreviewBackfillScheduled=false;
+// #818: completarea pozelor lipsă rulează nu doar la pornire, ci și la ~20 s după orice scriere care ajunge în Staff (comandă inclusă cu AWB)
+// sau după o poză rămasă fără rând — cel mult o dată pe minut, tăcut; citește doar comenzile neîmpachetate cu sursă și fără poză.
+let awbPreviewSoonTimer=null,awbPreviewLastRun=0;const AWB_PREVIEW_FAILED=new Set();   // rândurile care au eșuat deja o dată (fișier lipsă din arhivă) nu mai declanșează recitirea arhivei la fiecare semnal
+function awbPreviewBackfillSoon(){
+  if(!sbReady)return;
+  clearTimeout(awbPreviewSoonTimer);
+  const wait=Math.max(20000,60000-(Date.now()-awbPreviewLastRun));
+  awbPreviewSoonTimer=setTimeout(()=>{awbPreviewLastRun=Date.now();backfillMissingAwbPreviews({silent:true,limit:40,skipFailed:true}).catch(()=>{});},wait);
+}
 function scheduleAwbPreviewBackfill(){
   if(awbPreviewBackfillScheduled||!sbReady)return;
   awbPreviewBackfillScheduled=true;
@@ -33012,7 +33025,8 @@ async function backfillMissingAwbPreviews(opts={}){
   const btn=document.getElementById('pcx-awb-backfill-btn');
   if(btn){btn.disabled=true;btn.textContent='Se completează…';}
   try{
-    const rows=await dbGet(`platforma_comenzi?select=id,comanda_id,awb,awb_source_file,awb_source_page,created_at&awb_preview_url=is.null&awb_source_file=not.is.null&anulata=eq.false&impachetat=eq.false&order=created_at.desc&limit=${limit}`);
+    let rows=await dbGet(`platforma_comenzi?select=id,comanda_id,awb,awb_source_file,awb_source_page,created_at&awb_preview_url=is.null&awb_source_file=not.is.null&anulata=eq.false&impachetat=eq.false&order=created_at.desc&limit=${limit}`);
+    if(opts.skipFailed)rows=rows.filter(r=>!AWB_PREVIEW_FAILED.has(r.id));
     if(!rows.length){if(!silent)toast('Nicio poză AWB lipsă de completat ✓');return{done:0,failed:0};}
     const byDay={};
     rows.forEach(r=>{
@@ -33027,14 +33041,14 @@ async function backfillMissingAwbPreviews(opts={}){
       const files=archived?.files||[];
       for(const r of byDay[day]){
         const f=files.find(x=>x.name===r.awb_source_file);
-        if(!f){failed++;continue;}
+        if(!f){failed++;AWB_PREVIEW_FAILED.add(r.id);continue;}
         try{
           const blob=base64ToBlob(f.data,'application/pdf');
           const dataUrl=await renderPdfPageToImageDataUrl(blob,r.awb_source_page||1);
           const url=await uploadAwbPreviewToStorage(dataUrl);
           await patchAwbWithSource(`id=eq.${r.id}`,{awb_preview_url:url});
           done++;
-        }catch(e){console.warn('Nu am putut genera poza pentru comanda '+r.comandaId+':',e);failed++;}
+        }catch(e){console.warn('Nu am putut genera poza pentru comanda '+r.comanda_id+':',e);failed++;AWB_PREVIEW_FAILED.add(r.id);}
       }
     }
     if(!silent)toast(`${done} ${done===1?'poză AWB completată':'poze AWB completate'} ✓${failed?` · ${failed} nu s-au putut completa (etichetă nu mai e în arhivă sau eroare)`:''}`,failed&&!done?'err':undefined);
