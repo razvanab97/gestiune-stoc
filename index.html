@@ -6356,6 +6356,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:822,date:'2026-12-09',text:'Asistent AI — „deschide formularul” / „deschide pagina produsului” primeau „Nu am înțeles exact ce vrei să afli”, cerut direct: „fă-l să înțeleagă”. Acum sunt comenzi de navigare, rezolvate imediat, fără AI: cu un nume/cod în mesaj („deschide fișa Brăduț 90cm”) deschide fișa acelui produs; fără nume, folosește ce s-a discutat chiar înainte — ciorna de produs nou (formularul se deschide completat, apeși „Salvează”), produsul tocmai creat, sau ultimul produs despre care ai întrebat. Dacă nu știe ce produs, te întreabă, nu ghicește. Plus „actualizează produsul cu poza și prețul” (tot cerut direct, picat la fel): produsul existent — găsit după cod/poză când ai trimis screenshot-ul, sau ultimul discutat — se deschide cu poza nouă (cea veche trece în galerie) și prețul de achiziție din screenshot (EUR/RON) completate; nu se salvează nimic până nu apeși „Salvează”. Merge și cu poza atașată direct la mesaj. Test: scripts/ai-open.test.js.'},
   {n:821,date:'2026-12-09',text:'Asociază AWB-uri — etichetă marcată greșit „anulată de curier”, întrebat direct: „de unde știi tu că s-a anulat AWB-ul?”. Nu era anulată: numele destinatarului începea cu „Void…” (ex. un pseudonim de tip „VoidRideR”), iar regula căuta cuvintele de anulare (CANCELED/ANULAT/STORNAT/VOID) doar la ÎNCEPUT de cuvânt. Acum: doar cuvânt întreg (ANULAT/ANULATĂ/CANCELLED/VOID… — nu „Voidance”, „Anulatorul”), iar rândurile de sub antetul destinatarului (RECIPIENT/Destinatar/Получател/Παραλήπτης) nu se mai verifică deloc — un nume de client nu mai poate bloca o etichetă. Ștampilele reale de anulare sunt recunoscute ca înainte. Test: scripts/awb-parse.test.js (inclusiv eticheta reală).'},
   {n:820,date:'2026-12-07',text:'Comenzi Platforme — căutarea comenzii e mai evidentă, cerut direct: „zona unde punem comanda să aibă altă culoare, ceva mai evident”. Câmpul are acum fundal albastru deschis, chenar gros, lupă 🔍, text mai mare; la scris/focus primește un contur luminos, iar cât timp e completat rămâne evidențiat. Doar aspect — căutarea funcționează la fel.'},
   {n:819,date:'2026-12-07',text:'Asistent AI — AWB-uri din PDF, cerut direct: „să putem adăuga PDF-uri — AWB-uri sau altele — și să întrebăm sau să facem lucruri ca: avem acest AWB în sistem? asociază acest AWB la comanda X”. 📎 acceptă acum și PDF-uri (alegere, tragere peste chat, lipire), plus butonul „📄 AWB-uri din PDF” / chip-ul „📄 AWB”. Etichetele se citesc cu același cititor ca „Asociază AWB-uri” (text, numele fișierului, AWB-uri deja cunoscute, AI doar pe paginile rămase); pentru fiecare: AWB, curier, colet N/M, comanda de pe etichetă și unde e AWB-ul în sistem (comanda, produsul, starea: în Staff / împachetată / anulată / neinclusă; găsește și AWB-urile suplimentare și pe cele scrise cu spații). Merge și fără PDF: „avem AWB 7000… în sistem?”. „Asociază AWB-ul la comanda X” (sau o etichetă al cărei AWB nu e pe comanda de pe ea) arată un buton „🔗 Asociază”; nimic nu se scrie fără apăsare + confirmare, iar asocierea e aceeași ca cea manuală din clopoțel (AWB-ul nou devine principal, cel vechi rămâne suplimentar, comanda intră în Staff; poza etichetei se generează din PDF). După asociere, asistentul verifică în bază și spune exact ce a găsit. Răspunsurile sunt scrise de cod, nu de AI. Test: node scripts/ai-awb.test.js.'},
@@ -37237,6 +37238,19 @@ function aiChatUseExistingProduct(productId,did){
   });
 }
 // Completează formularul „Produs nou” din draft (deja deschis cu openModal()). Categoria nouă recomandată se creează abia aici, la acțiunea omului.
+// prețul de achiziție din ciornă → câmpurile formularului (folosit la produs nou și la „actualizează produsul”, #822); întoarce true dacă a completat
+function aiChatFillAcqPrice(d){
+  const pa=Number(d.pretAchizitie)||0;
+  if(pa>0&&d.moneda==='EUR'){
+    document.getElementById('f-pbuy-eur').value=pa.toFixed(2);syncAcqFromEur();return true;
+  }else if(pa>0&&d.moneda==='RON'&&d.tipPret!=='necunoscut'){
+    document.getElementById('f-tva-acq').value='0.21';
+    if(d.tipPret==='cu_tva'){document.getElementById('f-pbuy-ttc').value=pa.toFixed(2);syncAcqFields('ttc');}
+    else{document.getElementById('f-pbuy').value=pa.toFixed(2);syncAcqFields('net');}
+    return true;
+  }
+  return false;
+}
 function aiChatFillModalFromDraft(d){
   if(d.nume)document.getElementById('f-name').value=d.nume;
   setProductTitleOptions(d.titluri||[]);
@@ -37254,17 +37268,111 @@ function aiChatFillModalFromDraft(d){
     const cat=findCatCI(d.categorie)||d.categorie;
     buildCats('');const r=document.querySelector(`.cat-g input[value="${CSS.escape(cat)}"]`);if(r){r.checked=true;updCats();}
   }
-  const pa=Number(d.pretAchizitie)||0;
-  if(pa>0&&d.moneda==='EUR'){
-    document.getElementById('f-pbuy-eur').value=pa.toFixed(2);syncAcqFromEur();
-  }else if(pa>0&&d.moneda==='RON'&&d.tipPret!=='necunoscut'){
-    document.getElementById('f-tva-acq').value='0.21';
-    if(d.tipPret==='cu_tva'){document.getElementById('f-pbuy-ttc').value=pa.toFixed(2);syncAcqFields('ttc');}
-    else{document.getElementById('f-pbuy').value=pa.toFixed(2);syncAcqFields('net');}
-  }
+  aiChatFillAcqPrice(d);
   if(d.imageDataUrl){curImg=d.imageDataUrl;showPrev(d.imageDataUrl);document.getElementById('ai-img-btn').disabled=false;}
   if(d.sku)suggestSkuConflictDebounced();
   renderEasyboxResult();
+}
+// #822 — „deschide formularul” / „deschide pagina produsului” cădeau pe „Nu am înțeles”: comandă de navigare, rezolvată de cod
+// (fără AI), pe ce s-a discutat chiar înainte: produsul numit în mesaj → ciorna de produs nou (formular completat) → ultimul produs discutat.
+function aiChatOpenCmd(text){
+  const t=String(text||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const m=t.match(/^(?:te rog\s+)?(deschide(?:-mi)?|deschid|arata(?:-?mi)?|du-?ma la|du-?te la|mergi la|vreau sa vad)\s+(.*)$/);
+  if(!m)return null;
+  let rest=m[2].replace(/[.!?]+$/,'').trim();
+  const form=/\bformular/.test(rest);
+  const ecran=/\b(formular\w*|fisa|fisei|pagina|modal\w*)\b/.test(rest);
+  // „arată-mi / du-mă la …” doar cu fișă/formular/pagină explicit („arată-mi produsele sub minim” e o întrebare, nu navigare)
+  if(m[1]!=='deschide'&&m[1]!=='deschide-mi'&&m[1]!=='deschid'&&!ecran)return null;
+  if(!ecran&&!rest)return null;
+  if(/\b(poza|poze|imagin\w*|comenzi\w*|comanda|stoc\w*|vanzari|vandut\w*|grafic\w*|produsele|top|lista|toate|raport\w*|jurnal\w*|calculator\w*|sub minim)\b/.test(rest))return null; // au deja intențiile lor
+  const nume=rest.replace(/\b(formularul|formular|fisa|fisei|pagina|modalul|produsului|produsul|produs|pentru|cu|de|la|lui|el|ea|asta|acesta|aceasta|acela|nou|noului|editare|ul)\b/g,' ').replace(/[„”"':,-]/g,' ').replace(/\s+/g,' ').trim();
+  return{form,nume};
+}
+function aiChatOpenTarget(cmd){
+  if(cmd.nume&&cmd.nume.length>=3){
+    const pm=findExistingProduct({ean:cmd.nume,sku:cmd.nume,name:cmd.nume});
+    if(pm&&pm.product)return{kind:'prod',id:pm.product.id,name:pm.product.name};
+    return{kind:'none',nume:cmd.nume};
+  }
+  const d=aiChatLastDraft();
+  if(d&&d.created&&d.created.id)return{kind:'prod',id:d.created.id,name:d.created.name};
+  const dup=d&&!d.created&&Array.isArray(d.asemanatori)&&d.asemanatori.find(x=>x.confirmatCod);
+  if(dup&&P.some(x=>x.id===dup.id))return{kind:'prod',id:dup.id,name:dup.nume};
+  if(d&&(cmd.form||!aiChatContext||!aiChatContext.produsId||aiChatContext.nume===d.nume))return{kind:'draft',d};
+  if(aiChatContext&&aiChatContext.produsId){const p=P.find(x=>x.id===aiChatContext.produsId);if(p)return{kind:'prod',id:p.id,name:p.name};}
+  return{kind:'none'};
+}
+function aiChatLastDraft(){
+  if(aiChatDraft)return aiChatDraft;
+  if(typeof AIC!=='undefined')for(let i=AIC.length-1;i>=0;i--)if(AIC[i]&&AIC[i]._draft)return AIC[i]._draft;
+  return null;
+}
+// #822 — „actualizează produsul cu poza și prețul”: produsul EXISTENT (găsit la ciornă după cod/poză, sau ultimul discutat)
+// primește poza și/sau prețul din ultima ciornă (screenshot-ul trimis) sau din poza atașată acum. Nu scrie nimic singur:
+// deschide fișa produsului cu valorile noi completate, tu verifici și apeși „Salvează”.
+function aiChatUpdateCmd(text){
+  const t=String(text||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const m=t.match(/^(?:te rog\s+)?(actualizeaz\w*|actualizea\w*|updateaz\w*|update|modifica\w*|schimba\w*|inlocuieste|pune)\s+(.*)$/);
+  if(!m)return null;
+  const rest=m[2];
+  if(/\b(comand\w*|awb\w*|stoc\w*|cantitat\w*)\b/.test(rest))return null;
+  const poza=/\b(poz\w*|imagin\w*|foto\w*|fotografi\w*)\b/.test(rest),pret=/\bpret\w*\b/.test(rest);
+  if(!poza&&!pret&&!/\bprodus\w*\b/.test(rest))return null;
+  const nume=rest.replace(/\d+(?:[.,]\d+)?\s*(?:lei|ron|euro|eur|€)(?![a-z])/g,' ').replace(/\b(produsul|produsului|produs|cu|si|din|de|la|pe|noua|nou|noul|poza|pozei|imaginea|imagine|foto|pretul|pret|asta|acesta|el|screenshot\w*|existent)\b/g,' ').replace(/[„”"':,.!?-]/g,' ').replace(/\s+/g,' ').trim();
+  return{poza:poza||!pret,pret:pret||!poza,nume};
+}
+function aiChatUpdateTarget(cmd,d){
+  if(cmd.nume&&cmd.nume.length>=3){
+    const pm=findExistingProduct({ean:cmd.nume,sku:cmd.nume,name:cmd.nume});
+    return pm&&pm.product?{id:pm.product.id,name:pm.product.name}:{none:true,nume:cmd.nume};
+  }
+  const a=d&&Array.isArray(d.asemanatori)?d.asemanatori:[];
+  const sure=a.find(x=>x.confirmatCod)||a.find(x=>x.confirmatVizual);
+  if(sure)return{id:sure.id,name:sure.nume,motiv:sure.motiv};
+  if(aiChatContext&&aiChatContext.produsId){const p=P.find(x=>x.id===aiChatContext.produsId);if(p)return{id:p.id,name:p.name};}
+  if(a.length)return{ask:a};
+  return{none:true};
+}
+async function aiChatRunUpdateCmd(cmd,imageDataUrl,text){
+  const d0=aiChatLastDraft();
+  const src={imageDataUrl:imageDataUrl||(d0&&d0.imageDataUrl)||'',pretAchizitie:d0?d0.pretAchizitie:0,moneda:d0?d0.moneda:'',tipPret:d0?d0.tipPret:'necunoscut',pret:d0?d0.pret:0};
+  const pt=aiChatParsePriceText(text);if(pt&&pt.pret){src.pretAchizitie=pt.pret;src.moneda=pt.moneda||'RON';src.tipPret=pt.tipPret||'necunoscut';}
+  const tg=aiChatUpdateTarget(cmd,imageDataUrl?null:d0);
+  if(tg.ask){await aiChatPersist('asistent',`Pe care produs să-l actualizez? Am găsit mai multe asemănătoare: ${tg.ask.map(x=>`**${x.nume}**`).join(', ')}. Scrie „actualizează ${tg.ask[0].nume} cu poza și prețul”.`,'eroare');return false;}
+  if(tg.none){await aiChatPersist('asistent',tg.nume?`Nu am găsit niciun produs „${tg.nume}”. Scrie numele, SKU-ul sau EAN-ul exact.`:'Ce produs să actualizez? Trimite întâi screenshot-ul (îl recunosc în stoc), sau scrie numele/codul produsului.','eroare');return false;}
+  const vreaPoza=cmd.poza&&!!src.imageDataUrl,vreaPret=cmd.pret&&((Number(src.pretAchizitie)>0&&(src.moneda==='EUR'||(src.moneda==='RON'&&src.tipPret!=='necunoscut')))||Number(src.pret)>0);
+  if(!vreaPoza&&!vreaPret){await aiChatPersist('asistent',`Nu am ${cmd.poza&&!src.imageDataUrl?'nicio poză':''}${cmd.poza&&!src.imageDataUrl&&cmd.pret?' și nici ':''}${cmd.pret?'niciun preț clar':''} de pus pe **${tg.name}** — trimite screenshot-ul cu produsul${cmd.pret?' și prețul (ex. „4,72 euro”)':''}.`,'eroare');return false;}
+  await openModal(tg.id);
+  const done=[];
+  if(vreaPoza){
+    const old=curImg&&!String(curImg).startsWith('data:')?curImg:'';
+    curImg=src.imageDataUrl;document.getElementById('f-imgurl').value='';showPrev(curImg);
+    const btn=document.getElementById('ai-img-btn');if(btn)btn.disabled=false;
+    if(old&&!curImages.includes(old)){curImages=[old,...curImages].slice(0,12);if(typeof renderImgGallery==='function')renderImgGallery();}
+    done.push('poza nouă'+(old?' (cea veche trece în galerie)':''));
+  }
+  if(vreaPret){
+    if(aiChatFillAcqPrice(src))done.push(`preț de achiziție ${Number(src.pretAchizitie).toFixed(2)} ${src.moneda==='EUR'?'EUR':'RON'}${src.moneda==='RON'?(src.tipPret==='cu_tva'?' cu TVA':' fără TVA'):''}`);
+    else if(Number(src.pret)>0){document.getElementById('f-psell').value=src.pret;done.push(`preț de vânzare ${src.pret} RON`);}
+  }
+  if(typeof peHeroSoon==='function')peHeroSoon();
+  aiChatContext={nume:tg.name,produsId:tg.id};
+  await aiChatPersist('asistent',`Am deschis fișa produsului **${tg.name}**${tg.motiv?` (${tg.motiv})`:''} cu ${done.join(' și ')}. Verifică și apasă „Salvează” — până atunci nu se schimbă nimic.`,'actualizeaza');
+  return true;
+}
+async function aiChatRunOpenCmd(cmd){
+  const tg=aiChatOpenTarget(cmd);
+  if(tg.kind==='prod'){
+    await aiChatPersist('asistent',`Am deschis fișa produsului **${tg.name}**.`,'deschide');
+    openModal(tg.id);return true;
+  }
+  if(tg.kind==='draft'){
+    await aiChatPersist('asistent',`Am deschis formularul de produs nou, completat cu ce am găsit${tg.d.nume?` (**${tg.d.nume}**)`:''} — verifică și apasă „Salvează”.`,'deschide');
+    aiChatResolveDraft(tg.d);openModal().then(()=>aiChatFillModalFromDraft(tg.d));return true;
+  }
+  await aiChatPersist('asistent',tg.nume?`Nu am găsit niciun produs „${tg.nume}”. Scrie numele, SKU-ul sau EAN-ul exact.`:'Ce produs să deschid? Scrie numele, codul sau trimite o poză — sau discută întâi produsul aici, apoi „deschide fișa”.','eroare');
+  return false;
 }
 function aiChatOpenDraft(did){
   const d=aiChatDraftById(did);
@@ -37890,6 +37998,11 @@ async function aiChatSend(textRaw){
       await aiAwbChatRun({text,pdfs});
       aiChatBusy=false;aiChatCurStep='';aiChatStepsLog=[];renderAiChat();return;
     }
+    // #822: „deschide formularul / fișa / pagina produsului” → navigare directă, fără clasificare AI
+    const openCmd=!imageDataUrl&&aiChatOpenCmd(text);
+    if(openCmd){await aiChatRunOpenCmd(openCmd);aiChatBusy=false;aiChatCurStep='';aiChatStepsLog=[];renderAiChat();return;}
+    const updCmd=aiChatUpdateCmd(text);
+    if(updCmd){await aiChatRunUpdateCmd(updCmd,imageDataUrl,text);aiChatBusy=false;aiChatCurStep='';aiChatStepsLog=[];renderAiChat();return;}
     // #804: poză + „creează produs” / doar un preț / fără text → direct pe creare, fără apelul AI de clasificare (cu ~2-4 s mai repede)
     const fastCreate=!!imageDataUrl&&aiChatLooksLikeCreate(text);
     aiChatSetStep(fastCreate?'Citesc screenshot-ul produsului…':'Înțeleg întrebarea…');
