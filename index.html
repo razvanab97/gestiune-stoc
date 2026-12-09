@@ -5751,11 +5751,12 @@ button.pcx-include-btn.included{border-color:var(--gr)}
               <button class="btn btn-sm" onclick="clearImg()">✕</button>
             </div>
             <div class="img-extra-block">
-              <div style="font-size:15px;font-weight:700;color:#667085;margin:4px 0 6px">Poze suplimentare (opțional, până la 2) — săgeți stânga/dreapta peste tot unde apare poza produsului</div>
+              <div style="font-size:15px;font-weight:700;color:#667085;margin:4px 0 6px">Poze suplimentare (opțional, până la 2) — săgeți stânga/dreapta peste tot unde apare poza produsului · 📋 sau ⌘V lipește din clipboard</div>
               <div class="img-gallery" id="img-extra-list"></div>
               <div style="display:flex;gap:6px;margin-top:6px">
                 <input type="text" id="f-img-extra-url" placeholder="URL poză suplimentară…" style="flex:1;font-size:17px;padding:8px 10px" onkeydown="if(event.key==='Enter'){event.preventDefault();addImgExtra();}">
                 <button type="button" class="btn btn-sm" onclick="addImgExtra()">+ Adaugă</button>
+                <button type="button" class="btn btn-sm" id="img-extra-paste-btn" onclick="pasteImgExtraFromClipboard()" title="Lipește poza a 2-a / a 3-a din clipboard (sau ⌘V oriunde în fișă, după ce ai poza principală)">📋</button>
               </div>
             </div>
             <div id="img-gallery-wrap" style="display:none;margin:0 0 1rem">
@@ -6356,6 +6357,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:823,date:'2026-12-09',text:'Fișa produsului — pozele 2 și 3 direct din clipboard, cerut direct: „să putem pune și a doua și a treia poză direct din clipboard”. La „Poze suplimentare” e acum un buton 📋 lângă „+ Adaugă”; în plus, ⌘V/Ctrl+V oriunde în fișă (fără cursor într-un câmp de text) lipește poza: dacă produsul n-are încă poză principală, devine Principală, altfel merge la suplimentare (max. 2). Poza se micșorează și se urcă pe loc în spațiul de poze (ca poza principală), iar în fișă rămâne doar linkul; se salvează cu „Salvează”.'},
   {n:822,date:'2026-12-09',text:'Asistent AI — „deschide formularul” / „deschide pagina produsului” primeau „Nu am înțeles exact ce vrei să afli”, cerut direct: „fă-l să înțeleagă”. Acum sunt comenzi de navigare, rezolvate imediat, fără AI: cu un nume/cod în mesaj („deschide fișa Brăduț 90cm”) deschide fișa acelui produs; fără nume, folosește ce s-a discutat chiar înainte — ciorna de produs nou (formularul se deschide completat, apeși „Salvează”), produsul tocmai creat, sau ultimul produs despre care ai întrebat. Dacă nu știe ce produs, te întreabă, nu ghicește. Plus „actualizează produsul cu poza și prețul” (tot cerut direct, picat la fel): produsul existent — găsit după cod/poză când ai trimis screenshot-ul, sau ultimul discutat — se deschide cu poza nouă (cea veche trece în galerie) și prețul de achiziție din screenshot (EUR/RON) completate; nu se salvează nimic până nu apeși „Salvează”. Merge și cu poza atașată direct la mesaj. Test: scripts/ai-open.test.js.'},
   {n:821,date:'2026-12-09',text:'Asociază AWB-uri — etichetă marcată greșit „anulată de curier”, întrebat direct: „de unde știi tu că s-a anulat AWB-ul?”. Nu era anulată: numele destinatarului începea cu „Void…” (ex. un pseudonim de tip „VoidRideR”), iar regula căuta cuvintele de anulare (CANCELED/ANULAT/STORNAT/VOID) doar la ÎNCEPUT de cuvânt. Acum: doar cuvânt întreg (ANULAT/ANULATĂ/CANCELLED/VOID… — nu „Voidance”, „Anulatorul”), iar rândurile de sub antetul destinatarului (RECIPIENT/Destinatar/Получател/Παραλήπτης) nu se mai verifică deloc — un nume de client nu mai poate bloca o etichetă. Ștampilele reale de anulare sunt recunoscute ca înainte. Test: scripts/awb-parse.test.js (inclusiv eticheta reală).'},
   {n:820,date:'2026-12-07',text:'Comenzi Platforme — căutarea comenzii e mai evidentă, cerut direct: „zona unde punem comanda să aibă altă culoare, ceva mai evident”. Câmpul are acum fundal albastru deschis, chenar gros, lupă 🔍, text mai mare; la scris/focus primește un contur luminos, iar cât timp e completat rămâne evidențiat. Doar aspect — căutarea funcționează la fel.'},
@@ -30225,6 +30227,53 @@ function addImgExtra(){
   renderImgExtraList();
 }
 function removeImgExtra(i){curImgExtra.splice(i,1);renderImgExtraList();}
+// #823 — cerut direct: „să putem pune și a doua și a treia poză direct din clipboard”. Poza se micșorează (max 1500 px) și se urcă
+// în Storage pe loc (imgExtra ține DOAR URL-uri, ca la #632 — nu base64 în bază); se salvează odată cu produsul, la „Salvează”.
+let imgExtraUploading=0;
+async function addImgExtraFromBlob(blob){
+  if(!blob)return false;
+  if(curImgExtra.length+imgExtraUploading>=2){toast('Maximum 2 poze suplimentare (3 în total, cu cea Principală)','err');return false;}
+  if(blob.size>15*1024*1024){toast('Poza din clipboard e prea mare','err');return false;}
+  imgExtraUploading++;imgExtraBusy();
+  try{
+    const raw=await new Promise((res,rej)=>{const r=new FileReader();r.onload=e=>res(e.target.result);r.onerror=rej;r.readAsDataURL(blob);});
+    const small=await resizeImageDataUrl(raw,1500,.85);
+    const url=await uploadProductImageToStorage(small);
+    if(curImgExtra.length>=2){toast('Maximum 2 poze suplimentare','err');return false;}
+    curImgExtra.push(url);renderImgExtraList();
+    toast(`Poza ${curImgExtra.length+1} adăugată din clipboard ✓ — apasă „Salvează”`);
+    return true;
+  }catch(e){toast('Nu am putut încărca poza: '+(e.message||e),'err');return false;}
+  finally{imgExtraUploading--;imgExtraBusy();}
+}
+function imgExtraBusy(){
+  const b=document.getElementById('img-extra-paste-btn');if(b){b.disabled=imgExtraUploading>0;b.textContent=imgExtraUploading>0?'⏳':'📋';}
+}
+async function clipboardImageBlob(){
+  if(!navigator.clipboard?.read){toast('Browserul nu suportă citirea directă din clipboard — folosește ⌘V în fișă','err');return null;}
+  try{
+    for(const item of await navigator.clipboard.read()){const type=item.types.find(t=>t.startsWith('image/'));if(type)return await item.getType(type);}
+    toast('Nu am găsit nicio imagine în clipboard — fă întâi un screenshot sau copiază poza','err');return null;
+  }catch(e){toast('Eroare la citirea clipboard-ului: '+(e.message||e),'err');return null;}
+}
+async function pasteImgExtraFromClipboard(){const b=await clipboardImageBlob();if(b)await addImgExtraFromBlob(b);}
+// ⌘V în fișa produsului (fără cursor într-un câmp de text): fără poză principală → Principală; altfel → suplimentară
+document.addEventListener('paste',ev=>{
+  if(!document.getElementById('ov')?.classList.contains('on'))return;
+  const t=ev.target;if(t&&t.id!=='f-img-extra-url'&&(t.tagName==='TEXTAREA'||(t.tagName==='INPUT'&&t.type!=='file')||t.isContentEditable))return;
+  const imgs=[...(ev.clipboardData?.items||[])].filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);
+  if(!imgs.length)return;
+  ev.preventDefault();
+  (async()=>{
+    for(const f of imgs){
+      if(!curImg&&t?.id!=='f-img-extra-url'){
+        const du=await new Promise(res=>{const r=new FileReader();r.onload=e=>res(e.target.result);r.readAsDataURL(f);});
+        curImg=du;document.getElementById('f-imgurl').value='';showPrev(curImg);const ab=document.getElementById('ai-img-btn');if(ab)ab.disabled=false;
+        toast('Poza principală adăugată din clipboard ✓');
+      }else if(!(await addImgExtraFromBlob(f)))break;
+    }
+  })();
+});
 
 /* CATS */
 function buildCats(f){
@@ -38508,6 +38557,7 @@ document.addEventListener('paste',ev=>{
   const tabOn=document.getElementById('page-asistent')?.classList.contains('on');
   const popupOn=document.getElementById('aic-widget')?.classList.contains('on');
   if(!tabOn&&!popupOn)return;
+  if(document.getElementById('ov')?.classList.contains('on'))return;   // #823: fișa produsului deschisă (ex. din Asistent) își ia singură poza
   const pdfs=[...(ev.clipboardData?.files||[])].filter(aiAwbIsPdf);
   if(pdfs.length){ev.preventDefault();aiChatAddPendingPdfs(pdfs);return;}   // #819
   const item=[...(ev.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));
