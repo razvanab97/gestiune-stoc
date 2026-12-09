@@ -6,7 +6,7 @@ const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',src.indexOf(')',i));for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1);}}throw new Error('neînchis '+n);};
 const cst=n=>{const i=src.indexOf('const '+n+'=');return src.slice(i,src.indexOf(';\n',i)+2);};
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
-const fns=['emgSpecClean','galleryProjectListing','galleryTextFacts','galleryShort','galleryTextLayout','galleryHead','galleryCap','galleryBulletsFor','galleryTextLayoutKind','galleryHasAge','galleryTextPromptBlock'];
+const fns=['galleryIsVinted','emgSpecClean','galleryProjectListing','galleryTextFacts','galleryShort','galleryTextLayout','galleryHead','galleryCap','galleryBulletsFor','galleryTextLayoutKind','galleryHasAge','galleryTextPromptBlock'];
 const mk=(plan,listing,model)=>new Function('__plan','__l','__m',cst('EMG_SPEC_FILLER')+'const researchProjects=[{id:1,listing:__l}];const listingProjectId=1,listingData=__l;function galleryFor(){return{plan:__plan}}function emgSpecModel(){return __m}'+fns.map(grab).join('\n')+';return{galleryTextLayout,galleryTextPromptBlock}')(plan,listing,model);
 const plan=[{position:1,type:'hero',title:'Excavator realist'},{position:2,type:'lifestyle',title:'Joacă acasă'},{position:3,type:'profile',title:'Design compact'},{position:4,type:'features',title:'Braț și cupă mobile',scene_description:'detaliu braț'},{position:5,type:'benefits',title:'Roți pentru deplasare',scene_description:'roți cauciuc'},{position:6,type:'interactive',title:'Lumini și sunete'},{position:7,type:'package',title:'Cadou'}];
 const listing={specs:{'Tip produs':'Excavator de jucărie',Material:'Plastic',Caracteristici:'Braț și cupă mobile, lumini, sunete, roți din cauciuc, mecanism de deplasare'},bullets:['Excavator de jucărie cu design inspirat de utilaje','Roți din cauciuc pentru deplasare stabilă','Potrivit pentru copii cu vârsta de minimum 3 ani']};
@@ -23,6 +23,7 @@ eq('„Roți” ajunge pe cadrul despre roți',L(4).lines.map(x=>x.text).include
 eq('fraza generică cu tipul produsului nu e beneficiu',all.some(x=>/Excavator de jucărie/.test(x)),false);
 const blk=A.galleryTextPromptBlock(L(2));
 eq('prompt: text exact, diacritice, fără alt text',[/EXACTLY these text elements/.test(blk),/diacritics/.test(blk),/Add NO other text/.test(blk),blk.includes('"21 cm"')],[true,true,true,true]);
+eq('cadru Vinted → fără text',A.galleryTextLayout(1,{position:9,type:'vinted',title:'Vinted — pe pat'}).kind,'none');
 eq('cadru fără text → interdicție explicită de text',/Do NOT add any text/.test(A.galleryTextPromptBlock(L(0))),true);
 const B=mk(plan,{specs:{}},{emag:[['Lungime','',''],['Conținut pachet','','']],desc:[]});
 eq('fără date → nimic inventat (profil fără cote, pachet fără listă)',[B.galleryTextLayout(1,plan[2]).kind,B.galleryTextLayout(1,plan[6]).lines.map(x=>x.text)],['title',['Cadou']]);
