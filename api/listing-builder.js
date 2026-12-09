@@ -372,7 +372,7 @@ Structură EXACTĂ (nu omite imaginile!):
 <img src="[URL imagine 3 — lifestyle sau unghi diferit]">
 <p>[CTA scurt: "Comandă acum..." sau "Disponibil la..."]</p>
 
-- Folosește <p>, <ul>, <li>, <strong>; 1500-2400 caractere text (fără taguri HTML) — descriere dezvoltată, cu paragrafe multiple (intro, beneficii, detalii tehnice, utilizare/întreținere, CTA), nu doar 2-3 fraze scurte
+- Folosește <h3> (titlu scurt de secțiune, orientat spre beneficiu), <p>, <ul>, <li>, <strong>; 6-7 secțiuni, câte o imagine la finalul secțiunilor (nu toate imaginile la sfârșit); 2200-3200 caractere text (fără taguri HTML) — descriere dezvoltată, cu paragrafe multiple (intro, beneficii, detalii tehnice, utilizare/întreținere, CTA), nu doar 2-3 fraze scurte
 - IMPORTANT: dacă lista de imagini are cel puțin 3 URL-uri, toate 3 <img> sunt OBLIGATORII
 - Alege URL-uri din lista de imagini disponibile (prioritar cele cu scor mare)
 
@@ -499,6 +499,28 @@ Returnează STRICT JSON valid:
 {"listings":[{"url":"...","platform":"eMAG/Trendyol/altul","extracted_title":"...","price":0,"currency":"RON","match_score":0,"is_same_product":"da/probabil/incert/nu","optimization_score":0,"strengths":["..."],"weaknesses":["..."],"reusable_parts":["..."],"specs_found":["..."],"image_notes":"..."}],"price_summary":{"valid_prices":[0],"min":0,"max":0,"average":0,"median":0,"recommended_reference_price":0,"notes":"..."},"best_patterns":["..."],"missing_info":["..."],"improved_listing":{"title":"...","title_trendyol":"...","short_title":"...","description":"...","description_html":"<p>...</p>","bullets":["..."],"seo_keywords":["..."],"specs":{"Brand":"AB HOMES","Material":"...","Dimensiuni":"...","Culoare":"...","Utilizare":"..."},"category_emag":"...","category_trendyol":"...","main_image":"https://...","images":["https://..."],"source_notes":"..."}}`;
 }
 
+// Copie identică a funcției din index.html (Update #836) — ține-le sincronizate (scripts/description-images.test.js le compară).
+function interleaveDescImages(html){
+  // #836: pozele din descriere se pun PRINTRE secțiunile de text, nu grupate la final. Pur, pe text (merge și în Node).
+  let h=String(html||'');
+  const imgs=[],seen=new Set();
+  h=h.replace(/<p[^>]*>\s*(<img\b[^>]*>)\s*<\/p>/gi,'$1').replace(/<(?:div|figure)[^>]*>\s*(<img\b[^>]*>)\s*<\/(?:div|figure)>/gi,'$1');
+  h=h.replace(/<img\b[^>]*>/gi,t=>{const m=t.match(/\bsrc=["']([^"']+)["']/i);const k=m?m[1]:t;if(!seen.has(k)){seen.add(k);imgs.push(t);}return'';});
+  const blocks=[];const re=/<(h[1-6]|p|ul|ol|table|blockquote|div)\b[^>]*>[\s\S]*?<\/\1>/gi;let m,last=0;
+  while((m=re.exec(h))){const before=h.slice(last,m.index).replace(/<br\s*\/?>/gi,' ').trim();if(before&&before.replace(/<[^>]+>/g,'').trim())blocks.push('<p>'+before+'</p>');if(m[0].replace(/<[^>]+>/g,'').trim())blocks.push(m[0]);last=re.lastIndex;}
+  const tail=h.slice(last).trim();if(tail&&tail.replace(/<[^>]+>/g,'').trim())blocks.push('<p>'+tail+'</p>');
+  if(!imgs.length)return blocks.join('');
+  if(!blocks.length)return imgs.join('');
+  const isHead=b=>/^<h[1-6]\b/i.test(b);
+  // puncte de inserare: după un bloc care NU e titlu și înainte de următorul titlu de secțiune (dacă există) — pozele la final de secțiune
+  const cand=[];for(let i=0;i<blocks.length-1;i++)if(!isHead(blocks[i])&&(isHead(blocks[i+1])||!blocks.some(isHead)))cand.push(i);
+  if(!cand.length)for(let i=0;i<blocks.length-1;i++)if(!isHead(blocks[i]))cand.push(i);
+  const pos=new Map();
+  if(cand.length){const n=Math.min(imgs.length,cand.length);for(let k=0;k<n;k++){const ci=cand[Math.round(k*(cand.length-1)/Math.max(1,n-1))]??cand[cand.length-1];pos.set(ci,[...(pos.get(ci)||[]),imgs[k]]);}
+    const rest=imgs.slice(n);if(rest.length)pos.set(blocks.length-1,[...(pos.get(blocks.length-1)||[]),...rest]);}
+  else pos.set(blocks.length-1,imgs);
+  return blocks.map((b,i)=>b+((pos.get(i)||[]).join(''))).join('');
+}
 module.exports=async function handler(req,res){
   if(req.method!=='POST')return res.status(405).json({error:'Metodă nepermisă'});
   if(!process.env.OPENAI_API_KEY)return res.status(503).json({error:'OPENAI_API_KEY lipsă'});
@@ -582,7 +604,7 @@ module.exports=async function handler(req,res){
       ['title','title_trendyol','short_title','description'].forEach(k=>{if(listing[k])listing[k]=fixPlainTextSpacing(listing[k]);});
       if(Array.isArray(listing.bullets))listing.bullets=listing.bullets.map(fixPlainTextSpacing);
       if(listing.specs)for(const k of Object.keys(listing.specs))listing.specs[k]=fixPlainTextSpacing(listing.specs[k]);
-      if(listing.description_html)listing.description_html=fixHtmlTagSpacing(listing.description_html);
+      if(listing.description_html)listing.description_html=interleaveDescImages(fixHtmlTagSpacing(listing.description_html));   // #836: poze printre secțiuni
       if(!listing.description&&listing.description_html){
         listing.description=listing.description_html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,1800);
       }
