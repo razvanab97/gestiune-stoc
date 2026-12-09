@@ -7,7 +7,7 @@ let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);i
 const P=[{name:'Lampa Birou LED'}];
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const A=new Function('P','esc',`const rsxStepOpen=new Map();const genInProgress=new Set();function verdictColor(){return'#000'}function researchPlatAggHtml(){return'<div class="agg"></div>'}
-${grab('rpxNorm')}${grab('rsxStepsState')}${grab('rsxStepsHtml')};return{rsxStepsState,rsxStepsHtml,rsxStepOpen}`)(P,esc);
+${grab('rpxNorm')}${grab('rsxInvMatch')}${grab('rsxStepsState')}${grab('rsxStepsHtml')};return{rsxStepsState,rsxStepsHtml,rsxStepOpen}`)(P,esc);
 const L=(platform,o={})=>({platform,price:50,...o});
 const cur=p=>A.rsxStepsState(p,p.links||[]).cur+1;
 eq('dosar gol → pasul 1',cur({title:'X',links:[]}),1);
@@ -28,6 +28,9 @@ eq('fără linkuri, „Adaugă manual” e deschis',/rsx-step-alt" open/.test(h)
 A.rsxStepOpen.set('39:3',true);A.rsxStepOpen.set('39:1',false);
 const h2=A.rsxStepsHtml({id:39,title:'X',links:[]},{links:[],table:'',competitorMin:0,hasListing:false});
 eq('alegerea omului (deschis/închis) se păstrează la redesenare',[(h2.match(/<details class="rsx-step( [^"]*)?" open/g)||[]).length,/rsx-step cur" open/.test(h2)],[1,false]);
+eq('legătura de pe anunț spre un produs inexistent → nu găsește nimic',A.rsxStepsState({title:'altceva',listing:{produs_id:5},links:[]},[]).invP,null);
+const h3=A.rsxStepsHtml({id:2,title:'Lampa Birou LED',links:[]},{links:[],table:'',competitorMin:0,hasListing:false});
+eq('produs existent → „✓ În Inventar” + butonul mic „produs nou oricum”',[h3.includes('rsx-inv-chip'),h3.includes('+ produs nou oricum')],[true,true]);
 eq('escaping în titlul anunțului',A.rsxStepsHtml({id:1,title:'X',verdict:'Ok',listing:{title:'<b>x</b>'},links:[L('emag')]},{links:[L('emag')],table:'t',competitorMin:50,hasListing:true}).includes('<b>x</b>'),false);
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');
 process.exit(failed?1:0);
