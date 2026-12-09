@@ -6462,6 +6462,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:843,date:'2026-12-10',text:'„Poze din calculator” — pozele se încarcă EXACT cum sunt pe PC, cerut direct: „nu se încarcă mai multe poze sau aceleași poze; nu vreau să fie recreate cu AI sau altele, să fie încărcate exact așa cum sunt din PC”. Înainte, la #842, poza era micșorată (1.600 px), recomprimată și urcată prin serverul de imagini AI — de aceea apărea „✨ Recreat cu AI”, iar trecerea prin server (cu limita lui de mărime) făcea încărcările multiple să nu meargă. Acum fișierul original se urcă direct în spațiul de poze, byte cu byte (aceeași rezoluție, același format, fără AI), câte poze vrei deodată, și poți încărca de mai multe ori aceeași poză. Pe card apare „📁 Originală, de pe PC”. La fel pentru „Lipește din clipboard” și pentru pozele trase peste secțiune.'},
   {n:842,date:'2026-12-10',text:'Generator anunț → „Poze selectate” — poze și de pe calculator, cerut direct: „aici la adăugat poze, să putem adăuga poze și din local”. Buton nou „📁 Poze din calculator” (poți alege mai multe poze deodată) și, în plus, poți trage pozele direct peste secțiune (se evidențiază cu albastru). Pozele se micșorează (max. 1600 px), se urcă și primesc link stabil. Reparat pe drum: pozele adăugate cu „Lipește din clipboard” nu se salvau în dosar (rămâneau doar în pagină și dispăreau la reîncărcare) — acum se salvează, ca și cele din calculator.'},
   {n:841,date:'2026-12-10',text:'Galerie AI — prompturi adaptate categoriei produsului, poze care vând și texte mai moderne, cerut direct: „să se creeze prompturile și în funcție de categorie — ex. jucărie de copil, un copil care se joacă; la fiecare adaptat la categorie și top pe categoria respectivă; pozele să vândă; textele mai futuriste, mai plăcute, diferite de standard”. (1) Categoria se recunoaște singură (categoria eMAG/Trendyol, tipul produsului, titlul): Jucării & copii, Animale de companie, Bucătărie, Casă & organizare, Grădină, Sport, Electronice (altfel General) — afișată sus, „🎯 Categorie”. (2) Cadrele de lifestyle / beneficii / interactiv primesc scena care vinde în acea categorie: la jucării, un copil de vârsta potrivită care se joacă cu produsul (îmbrăcat normal, stil catalog de familie, persoană generică, eventual un părinte), în camera copilului / grădină / colțul de joacă; la animale, animalul folosind produsul; la bucătărie, mâini care gătesc etc. Poza principală, dimensiunile, pachetul și Vinted rămân fără oameni. Planurile noi primesc aceeași regulă. (3) Stilul textului pe poză: titlu bold geometric + etichete „frosted-glass” rotunjite cu iconiță și contur fin în culoarea categoriei, linie-pensulă sub titlu — nu infografic standard. (4) Buton „✨ Texte mai atractive”: AI reformulează titlurile și beneficiile de pe poze (max. 5 cuvinte, același sens, fără cifre sau promisiuni noi); pe card vezi și textul vechi; „↺ Texte originale” le readuce. Notă: la generarea automată, sistemul AI de imagini poate refuza uneori scene cu copii — atunci folosește „Copiază prompt” în ChatGPT.'},
   {n:840,date:'2026-12-10',text:'Generator anunț — ștergerea pozelor din „Poze selectate” la vedere, întrebat direct: „cum putem șterge pozele de aici? că nu se potrivește”. Opțiunea exista, dar ascunsă în meniul „···” al fiecărei poze (sau: bifezi mai multe → „🗑 Șterge” în bara de jos). Acum fiecare poză are un buton 🗑 roșu direct pe card, lângă 🔗 ↓ +. Poza ștearsă dispare din anunț și, dacă era folosită, și din descriere și din poza principală. Dacă ai șters din greșeală, lângă titlu apare „↺ Repune pozele scoase (N)”.'},
@@ -17571,6 +17572,8 @@ const POOL_ROLE_LABELS={impact:'Principală',detaliu:'Detaliu',specificatii:'Spe
 let poolSelectedImgs=new Set();
 let poolFilterRole='';
 function poolRoleKeyFor(u,i,imgRec){
+  const lst=listingData||listingFactoryData?.listing;
+  if(lst&&(lst.uploaded_images||[]).includes(u))return'upload';   // #843: încărcată de pe PC, originală
   if(u.includes('/api/ai-image?'))return'ai';
   const r=imgRec[u]||{};
   return r.role||(i===0?'impact':'');
@@ -17579,7 +17582,7 @@ function poolCardHtml(u,i,imgRec){
   const r=imgRec[u]||{};
   const roleKey=poolRoleKeyFor(u,i,imgRec);
   const isAi=roleKey==='ai';
-  const roleLabel=isAi?'✨ Recreat cu AI':(roleKey?(POOL_ROLE_LABELS[roleKey]||roleKey):'');
+  const roleLabel=isAi?'✨ Recreat cu AI':roleKey==='upload'?'📁 Originală, de pe PC':(roleKey?(POOL_ROLE_LABELS[roleKey]||roleKey):'');
   const checked=poolSelectedImgs.has(u);
   const secondaryBtn=isAi
     ?`<button type="button" onclick="removeAiImage(${esc(JSON.stringify(u))})">🗑 Elimină poza AI</button>`
@@ -17626,7 +17629,7 @@ function poolFilterBarHtml(imgs,imgRec){
   const roles=new Set(imgs.map((u,i)=>poolRoleKeyFor(u,i,imgRec)));
   roles.delete('');
   if(roles.size<2)return'';
-  const labelFor=k=>k==='ai'?'✨ Recreate AI':(POOL_ROLE_LABELS[k]||k);
+  const labelFor=k=>k==='ai'?'✨ Recreate AI':k==='upload'?'📁 De pe PC':(POOL_ROLE_LABELS[k]||k);
   const btns=[['','Toate'],...[...roles].map(k=>[k,labelFor(k)])];
   return`<div class="pool-toolbar" id="pool-filter-bar">${btns.map(([k,label])=>`<button type="button" class="pool-filter-btn${poolFilterRole===k?' on':''}" onclick="setPoolFilter(${esc(JSON.stringify(k))})">${esc(label)}</button>`).join('')}</div>`;
 }
@@ -17653,7 +17656,7 @@ function renderPoolGalleryHtml(imgs,imgRec){
         <strong style="font-size:25px">Poze selectate (${imgs.length}) — gata de încărcat pe eMAG</strong>${((listingData||listingFactoryData?.listing)?.removed_pool_images||[]).length?` <button type="button" class="pool-restore" onclick="restorePoolImages()" title="Repune pozele șterse din acest anunț">↺ Repune pozele scoase (${(listingData||listingFactoryData?.listing).removed_pool_images.length})</button>`:''}
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button class="btn btn-sm btn-acc" onclick="addExternalImage()">+ Adaugă poză externă</button>
-          <label class="btn btn-sm btn-acc" style="cursor:pointer" title="Alege una sau mai multe poze de pe calculator (sau trage-le peste această secțiune)">📁 Poze din calculator<input type="file" accept="image/*" multiple style="display:none" onchange="poolAddFromFiles(event)"></label>
+          <label class="btn btn-sm btn-acc" style="cursor:pointer" title="Alege una sau mai multe poze de pe calculator (sau trage-le peste această secțiune) — se încarcă exact cum sunt, fără modificări">📁 Poze din calculator<input type="file" accept="image/*" multiple style="display:none" onchange="poolAddFromFiles(event)"></label>
           <button class="btn btn-sm btn-blue" onclick="pasteImageFromClipboard()" title="Fă un screenshot direct pe pagina produsului (Cmd/Ctrl+Shift+4 pe Mac, sau orice unealtă de captură) — apoi apasă aici, fără să salvezi fișierul local">📋 Lipește din clipboard</button>
           ${imgs.length?`<button class="btn btn-sm" onclick="rsxCopy(${esc(JSON.stringify(imgs.join('\n')))},this)">Copiază toate linkurile</button>`:''}
           ${imgs.length?`<button class="btn btn-sm" onclick="downloadAllListingImagesAsPng()" title="O singură arhivă ZIP, toate pozele curente (externe sau încărcate/generate) convertite la PNG">⬇ Descarcă toate ca PNG</button>`:''}
@@ -19032,30 +19035,38 @@ async function addExternalImage(){
 // #842: adăugare poze în „Poze selectate” — un singur drum pentru clipboard, „📁 Din calculator” și tragere peste secțiune:
 // micșorare (max 1600 px) → urcare (/api/ai-image, link stabil) → în anunț → SALVAT în dosar (înainte, pozele lipite din clipboard
 // rămâneau doar în pagină și se pierdeau la reîncărcare).
+// #843: poza se urcă EXACT cum e pe PC — fișierul original, byte cu byte, direct în Supabase Storage (product-images), fără micșorare,
+// recomprimare sau AI (înainte: micșorată la 1600 px, recomprimată JPEG și urcată prin /api/ai-image, deci marcată „✨ Recreat cu AI”;
+// prin server mai era și limita de mărime a cererii, de aici încărcările multiple care nu mergeau).
+async function uploadOriginalImageToStorage(blob){
+  const type=blob.type||'image/jpeg';
+  const ext=((blob.name||'').match(/\.([a-z0-9]{2,5})$/i)||[])[1]||(type.split('/')[1]||'jpg').replace('jpeg','jpg');
+  const filename=`${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext.toLowerCase()}`;   // aceeași formă ca uploadProductImageToStorage (politica bucket-ului)
+  const r=await fetch(`${SUPA_URL}/storage/v1/object/product-images/${filename}`,{method:'POST',headers:{apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY,'Content-Type':type},body:blob});
+  if(!r.ok)throw new Error('Încărcarea a eșuat: '+(await r.text()).slice(0,160));
+  return `${SUPA_URL}/storage/v1/object/public/product-images/${filename}`;
+}
 async function poolAddImageBlobs(blobs,label){
   const l=listingData||listingFactoryData?.listing;
   if(!l){toast('Nu există anunț generat');return 0;}
   const imgs=[...(blobs||[])].filter(b=>b&&/^image\//.test(b.type||''));
   if(!imgs.length){toast('Nu am găsit nicio poză (JPG, PNG, WEBP…)','err');return 0;}
-  const big=imgs.filter(b=>b.size>25*1024*1024);if(big.length){toast('Poza e prea mare (max. 25 MB)','err');return 0;}
-  toast(`Încarc ${imgs.length>1?imgs.length+' poze':'poza'} ${label}…`);
-  const newUrls=[];let fail=0;
+  const big=imgs.filter(b=>b.size>45*1024*1024);if(big.length){toast('Poza e prea mare (max. 45 MB)','err');return 0;}
+  toast(`Încarc ${imgs.length>1?imgs.length+' poze':'poza'} ${label}, originale…`);
+  const newUrls=[],errs=[];
   for(const blob of imgs){
-    try{
-      const rawDataUrl=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=e=>resolve(e.target.result);r.onerror=reject;r.readAsDataURL(blob);});
-      const dataUrl=await resizeImageDataUrl(rawDataUrl,1600,.9);
-      const data=await apiJson('/api/ai-image',{imageData:dataUrl},60000);
-      if(data&&data.url)newUrls.push(/^https?:/.test(data.url)?data.url:location.origin+data.url);else fail++;
-    }catch(e){fail++;}
+    try{newUrls.push(await uploadOriginalImageToStorage(blob));}
+    catch(e){errs.push((blob.name||'poză')+': '+(e.message||e));}
   }
-  if(!newUrls.length){toast('Nu am putut încărca pozele'+(fail?` (${fail} eșuate)`:''),'err');return 0;}
-  l.images=[...new Set([...(l.images||[]),...newUrls])];
+  if(!newUrls.length){toast('Nu am putut încărca pozele — '+(errs[0]||''),'err');return 0;}
+  l.images=[...(l.images||[]),...newUrls];
+  l.uploaded_images=[...new Set([...(l.uploaded_images||[]),...newUrls])];
   if(listingProjectId){
     try{await apiJson('/api/research-projects',{action:'save_listing',project_id:listingProjectId,status:'generat',listing:l},30000);const local=researchProjects.find(p=>Number(p.id)===Number(listingProjectId));if(local){local.listing_status='generat';local.listing=l;}}
-    catch(e){toast('Pozele s-au adăugat, dar nu s-au salvat în dosar: '+(e.message||e),'err');}
+    catch(e){toast('Pozele s-au încărcat, dar nu s-au salvat în dosar: '+(e.message||e),'err');}
   }
   renderListingFactoryResult(l,listingFactoryData?.pages||[],listingFactoryData?.allImages||[]);
-  toast(`${newUrls.length>1?newUrls.length+' poze adăugate':'Poză adăugată'} ${label} ✓${fail?` · ${fail} n-au mers`:''}`);
+  toast(`${newUrls.length>1?newUrls.length+' poze adăugate':'Poză adăugată'} ${label}, exact cum sunt ✓${errs.length?` · ${errs.length} n-au mers: ${errs[0]}`:''}`,errs.length?'err':undefined);
   return newUrls.length;
 }
 async function pasteImageFromClipboard(){
