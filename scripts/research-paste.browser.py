@@ -101,6 +101,28 @@ async def main():
         # text care nu e JSON
         await pg.evaluate(f"rsxPasteOpen({lid})"); await pg.fill('#rsx-paste-ov .rsx-paste-ta','Buldozer 98 lei'); await pg.click('#rsx-paste-ov [data-act=parse]')
         eq('text oarecare → mesaj clar, fără formular',[bool(await pg.inner_text('#rsx-paste-ov .rsx-paste-err')),await pg.is_hidden('#rsx-paste-ov .rsx-paste-step2')],[True,True])
+        # ── Editare manuală pe rândul furnizorului: preț greșit → corectat, poză de profil ──
+        saved_proj=[]
+        async def api2(r):
+            if r.request.method=='POST':
+                bd=json.loads(r.request.post_data or '{}')
+                if bd.get('action')=='set_link_data':
+                    saved.append(bd); await r.fulfill(status=200,content_type='application/json',body=json.dumps({'link':{'id':bd['link_id'],'price':float(bd['price'] or 0) or None,'source':'manual'},'verdict':None})); return
+                if bd.get('action')=='set_project_image':
+                    saved_proj.append(bd); await r.fulfill(status=200,content_type='application/json',body='{"project":{}}'); return
+            await r.continue_()
+        await pg.unroute('**/api/research-projects**'); await pg.route('**/api/research-projects**',api2)
+        await pg.evaluate(f"(()=>{{const f=rsxFindLink({lid});f.l.price=1121;f.l.title='Buldozer metalic';f.l.images=['https://cdn.test/a.jpg','https://cdn.test/b.jpg'];f.p.cover_image='data:image/png;base64,AAA';renderResearchProjects();}})()")
+        eq('butonul ✏️ pe rând',await pg.locator(f'#rp-card-{pid} .rsx-row-actions button[onclick^="rsxEditOpen({lid})"]').count(),1)
+        await pg.evaluate(f"rsxEditOpen({lid})"); await pg.wait_for_timeout(300)
+        eq('formular cu valorile actuale (preț 1121, nume)',[await pg.input_value('#rsx-paste-ov [data-k=price]'),await pg.input_value('#rsx-paste-ov [data-k=name]')],['1121','Buldozer metalic'])
+        eq('⭐ profil implicit = prima poză a furnizorului',await pg.evaluate("document.querySelector('#rsx-paste-ov input[name=rsx-prof]:checked').value"),'https://cdn.test/a.jpg')
+        await pg.fill('#rsx-paste-ov [data-k=price]','11.21'); await pg.locator('#rsx-paste-ov .rsx-paste-img').nth(1).locator('.rsx-prof').click()
+        await pg.screenshot(path='/private/tmp/claude-501/-Users-razvanabunei-gestiune-stoc/2f2f06e9-d109-4585-973b-54a93033000b/scratchpad/edit_form.png')
+        await pg.click('#rsx-paste-ov [data-act=save]'); await pg.wait_for_timeout(800)
+        sv=saved[-1]
+        eq('salvare manuală: preț 11.21, sursă manual, poze neschimbate nu se retrimit',[sv.get('source'),sv.get('price'),sv.get('images')],['manual','11.21',[]])
+        eq('poza de profil setată din furnizor (a doua aleasă)',[x.get('image') for x in saved_proj],['https://cdn.test/b.jpg'])
         eq('fără erori JS',errs,[])
         await b.close()
     print(f'\n{failed} TESTE EȘUATE' if failed else '\nToate testele au trecut.')

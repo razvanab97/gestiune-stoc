@@ -695,13 +695,14 @@ module.exports=async function handler(req,res){
       if(body.mode==='paste'){
         const cur=(await supa('GET',`research_links?id=eq.${linkId}&select=id,title,specs`))?.[0];
         if(!cur)return res.status(404).json({error:'Linkul nu a fost găsit'});
-        const patch={source:'jsonld',status:'analizat',error:null,updated_at:new Date().toISOString()};
+        const patch={source:body.source==='manual'?'manual':'jsonld',status:'analizat',error:null,updated_at:new Date().toISOString()};
         const t=clean(body.title).slice(0,240);if(t)patch.title=t;
         if(!patch.title&&!clean(cur.title))return res.status(400).json({error:'Lipsește numele produsului'});
         const pr=Number(body.price);if(body.price!==''&&body.price!=null&&Number.isFinite(pr)&&pr>0)patch.price=Math.round(pr*100)/100;
         const cu=clean(body.currency).toUpperCase();if(/^[A-Z]{3}$/.test(cu))patch.currency=cu;
         const d=clean(body.description).slice(0,900);if(d)patch.description=d;
         const b=clean(body.brand).slice(0,120);if(b)patch.brand=b;
+        const sl=clean(body.seller).slice(0,120);if(sl)patch.seller=sl;
         const e=clean(body.ean).slice(0,60);if(e)patch.ean=e;
         const imgs=(Array.isArray(body.images)?body.images:[]).map(x=>String(x||'').trim()).filter(x=>/^https?:\/\/\S+$/i.test(x)&&x.length<=1000).slice(0,5);
         if(imgs.length)patch.images=imgs;
@@ -781,7 +782,8 @@ module.exports=async function handler(req,res){
       const projectId=Number(body.project_id);
       if(!projectId)return res.status(400).json({error:'Lipsește dosarul'});
       const image=String(body.image||'');
-      if(!image.startsWith('data:image'))return res.status(400).json({error:'Imagine invalidă'});
+      // #828: și o poză de pe linkul furnizorului (URL http/https), aleasă ca poză de profil a dosarului
+      if(!image.startsWith('data:image')&&!/^https?:\/\/\S+$/i.test(image))return res.status(400).json({error:'Imagine invalidă'});
       const rows=await supa('PATCH',`research_projects?id=eq.${projectId}`,{cover_image:image,updated_at:new Date().toISOString()});
       const project=rows?.[0];
       if(!project)return res.status(404).json({error:'Dosarul nu a fost găsit'});
