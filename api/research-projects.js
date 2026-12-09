@@ -341,14 +341,20 @@ async function plainFetch(url){
 // eșuează. Izolat într-o funcție separată (vezi comentariul din research-headless.js despre de ce),
 // apelată aici prin fetch intern, nu importată direct — research-projects.js rulează mult mai des
 // și nu trebuie să care dependința grea de Chromium doar pentru liniile care oricum merg din prima.
+// Eroarea poate veni ca obiect (ex. Vercel: {error:{code,message}}) — new Error(obiect) afișa „[object Object]” (Update #830)
+// Adresa pentru apelul intern spre /api/research-headless: domeniul pe care a venit cererea (public), nu VERCEL_URL — adresa
+// unică a publicării poate fi sub „Deployment Protection” și întoarce un obiect de eroare în loc de rezultat (Update #830).
+let INTERNAL_BASE='';
+function internalBase(){return INTERNAL_BASE||(process.env.VERCEL_URL?`https://${process.env.VERCEL_URL}`:'http://localhost:3000');}
+function errText(e,fallback){if(!e)return fallback;if(typeof e==='string')return e;if(typeof e.message==='string')return e.message;if(typeof e.code==='string')return e.code;try{return JSON.stringify(e).slice(0,200);}catch(x){return fallback;}}
 async function headlessFetch(url){
-  const base=process.env.VERCEL_URL?`https://${process.env.VERCEL_URL}`:'http://localhost:3000';
+  const base=internalBase();
   const r=await fetch(`${base}/api/research-headless`,{
     method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({action:'fetch_page',url}),
   });
   const data=await r.json().catch(()=>({}));
-  if(!r.ok||!data.html)throw new Error(data.error||`headless ${r.status}`);
+  if(!r.ok||!data.html)throw new Error(errText(data.error,`headless ${r.status}`));
   // research-headless.js deja trimite HTML curățat (fără <script>/<style>, sub 4MB) — nu re-trunchia
   // la MAX_HTML (2MB, gândit pentru fetch simplu) aici, altfel exact titlul/descrierea pentru care a
   // fost construit tot fluxul (Maxy) pot cădea în afara segmentului păstrat (bug real găsit la testare).
@@ -373,6 +379,7 @@ async function analyzeUrl(url){
 }
 
 module.exports=async function handler(req,res){
+  try{const h=String((req.headers&&(req.headers['x-forwarded-host']||req.headers.host))||'').split(',')[0].trim();if(/^[a-z0-9.-]+(:\d+)?$/i.test(h)&&!/^localhost/i.test(h))INTERNAL_BASE='https://'+h;}catch(e){}
   try{
     if(req.method==='GET'){
       // IMPORTANT: research_links.images și research_projects.cover_image sunt poze base64 stocate
@@ -633,13 +640,13 @@ module.exports=async function handler(req,res){
     if(body.action==='auto_search'){
       const query=clean(body.query).slice(0,200);
       if(!query)return res.status(400).json({error:'Lipsește termenul de căutare'});
-      const base=process.env.VERCEL_URL?`https://${process.env.VERCEL_URL}`:'http://localhost:3000';
+      const base=internalBase();
       const platforms=body.platform==='emag'||body.platform==='trendyol'?[body.platform]:['emag','trendyol'];
       const results=await Promise.all(platforms.map(async platform=>{
         try{
           const r=await fetch(`${base}/api/research-headless`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'search',platform,query})});
           const data=await r.json().catch(()=>({}));
-          if(!r.ok)throw new Error(data.error||`headless ${r.status}`);
+          if(!r.ok)throw new Error(errText(data.error,`headless ${r.status}`));
           return{platform,candidates:data.candidates||[],error:null};
         }catch(e){return{platform,candidates:[],error:e.message};}
       }));

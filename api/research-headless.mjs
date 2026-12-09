@@ -201,7 +201,10 @@ async function scanCatalogPage(url) {
   });
 }
 
-module.exports = async function handler(req, res) {
+// Update #830: fișier ES module (.mjs). Ca .js (CommonJS), Vercel transpila `await import('puppeteer-core')` înapoi în require()
+// → „require() of ES Module … not supported” în producție (verificat 09.12 pe endpoint-ul live), deci auto-căutarea eMAG/Trendyol,
+// citirea Jumbo/Maxy și scan_catalog cădeau toate. Ruta rămâne /api/research-headless.
+export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Metodă nepermisă' });
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
   try {
@@ -228,5 +231,5 @@ module.exports = async function handler(req, res) {
   } catch (e) {
     return res.status(502).json({ error: e.message || 'Eroare browser headless' });
   }
-};
-module.exports.config = { maxDuration: 60 };
+}
+export const config = { maxDuration: 60 };
