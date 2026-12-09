@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+/* Test „text pe poză” în prompturile ChatGPT ale galeriei (Update #833): galleryTextLayout & co. REALE din index.html, cu dosarul și
+   caracteristicile eMAG simulate. Rulează: node scripts/gallery-text.test.js */
+const fs=require('fs'),path=require('path');
+const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',src.indexOf(')',i));for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1);}}throw new Error('neînchis '+n);};
+const cst=n=>{const i=src.indexOf('const '+n+'=');return src.slice(i,src.indexOf(';\n',i)+2);};
+let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
+const fns=['emgSpecClean','galleryProjectListing','galleryTextFacts','galleryShort','galleryTextLayout','galleryHead','galleryCap','galleryBulletsFor','galleryTextLayoutKind','galleryHasAge','galleryTextPromptBlock'];
+const mk=(plan,listing,model)=>new Function('__plan','__l','__m',cst('EMG_SPEC_FILLER')+'const researchProjects=[{id:1,listing:__l}];const listingProjectId=1,listingData=__l;function galleryFor(){return{plan:__plan}}function emgSpecModel(){return __m}'+fns.map(grab).join('\n')+';return{galleryTextLayout,galleryTextPromptBlock}')(plan,listing,model);
+const plan=[{position:1,type:'hero',title:'Excavator realist'},{position:2,type:'lifestyle',title:'Joacă acasă'},{position:3,type:'profile',title:'Design compact'},{position:4,type:'features',title:'Braț și cupă mobile',scene_description:'detaliu braț'},{position:5,type:'benefits',title:'Roți pentru deplasare',scene_description:'roți cauciuc'},{position:6,type:'interactive',title:'Lumini și sunete'},{position:7,type:'package',title:'Cadou'}];
+const listing={specs:{'Tip produs':'Excavator de jucărie',Material:'Plastic',Caracteristici:'Braț și cupă mobile, lumini, sunete, roți din cauciuc, mecanism de deplasare'},bullets:['Excavator de jucărie cu design inspirat de utilaje','Roți din cauciuc pentru deplasare stabilă','Potrivit pentru copii cu vârsta de minimum 3 ani']};
+const model={emag:[['Lungime','21 cm','din fișa produsului din Inventar'],['Lățime','8,5 cm',''],['Înălțime','6 cm',''],['Greutate','350 g',''],['Vârstă recomandată','3+ ani',''],['Conținut pachet','1 excavator; 1 telecomandă',''],['Material','Plastic',''],['Culoare','Galben','']],desc:[]};
+const A=mk(plan,listing,model),L=i=>A.galleryTextLayout(1,plan[i]);
+eq('cadrele 1-2: fără text',[L(0).kind,L(1).kind],['none','none']);
+eq('profil (fără cadru de dimensiuni) → cote exacte + greutate',L(2).lines.map(x=>x.text),['Dimensiuni','21 cm','6 cm','8,5 cm','Greutate: 350 g']);
+eq('cote: lungime sub produs, înălțime în dreapta',[/LUNGIME/.test(L(2).lines[1].where),/ÎNĂLȚIME.*dreapta/.test(L(2).lines[2].where)],[true,true]);
+eq('pachet: titlu + elemente cu bife',L(6).lines.map(x=>x.text),['Conținutul pachetului','✓ 1 excavator','✓ 1 telecomandă']);
+const all=[3,4,5].flatMap(i=>L(i).lines.map(x=>x.text));
+eq('fără repetări între cadre și fără titlul cadrului ca bifă',all.filter(x=>x.startsWith('✓')).length,new Set(all.filter(x=>x.startsWith('✓'))).size);
+eq('vârsta: o singură insignă, nu bifă',[all.filter(x=>x==='3+ ani').length,all.some(x=>/vârst|ani\b/.test(x)&&x.startsWith('✓'))],[1,false]);
+eq('„Roți” ajunge pe cadrul despre roți',L(4).lines.map(x=>x.text).includes('✓ Roți din cauciuc'),true);
+eq('fraza generică cu tipul produsului nu e beneficiu',all.some(x=>/Excavator de jucărie/.test(x)),false);
+const blk=A.galleryTextPromptBlock(L(2));
+eq('prompt: text exact, diacritice, fără alt text',[/EXACTLY these text elements/.test(blk),/diacritics/.test(blk),/Add NO other text/.test(blk),blk.includes('"21 cm"')],[true,true,true,true]);
+eq('cadru fără text → interdicție explicită de text',/Do NOT add any text/.test(A.galleryTextPromptBlock(L(0))),true);
+const B=mk(plan,{specs:{}},{emag:[['Lungime','',''],['Conținut pachet','','']],desc:[]});
+eq('fără date → nimic inventat (profil fără cote, pachet fără listă)',[B.galleryTextLayout(1,plan[2]).kind,B.galleryTextLayout(1,plan[6]).lines.map(x=>x.text)],['title',['Cadou']]);
+const pr=src.slice(src.indexOf('async function copyGalleryFramePrompt('),src.indexOf('async function copyGalleryFramePrompt(')+400);
+eq('„Copiază prompt” cere varianta pentru ChatGPT; generarea automată nu',[/buildGalleryFramePrompt\(projectId,f,\{chatgpt:true\}\)/.test(pr),/const promptText=buildGalleryFramePrompt\(projectId,f\);/.test(grab('generateOneGalleryImage'))],[true,true]);
+console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');
+process.exit(failed?1:0);
