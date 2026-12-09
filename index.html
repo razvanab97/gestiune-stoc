@@ -6356,6 +6356,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:821,date:'2026-12-09',text:'Asociază AWB-uri — etichetă marcată greșit „anulată de curier”, întrebat direct: „de unde știi tu că s-a anulat AWB-ul?”. Nu era anulată: numele destinatarului începea cu „Void…” (ex. un pseudonim de tip „VoidRideR”), iar regula căuta cuvintele de anulare (CANCELED/ANULAT/STORNAT/VOID) doar la ÎNCEPUT de cuvânt. Acum: doar cuvânt întreg (ANULAT/ANULATĂ/CANCELLED/VOID… — nu „Voidance”, „Anulatorul”), iar rândurile de sub antetul destinatarului (RECIPIENT/Destinatar/Получател/Παραλήπτης) nu se mai verifică deloc — un nume de client nu mai poate bloca o etichetă. Ștampilele reale de anulare sunt recunoscute ca înainte. Test: scripts/awb-parse.test.js (inclusiv eticheta reală).'},
   {n:820,date:'2026-12-07',text:'Comenzi Platforme — căutarea comenzii e mai evidentă, cerut direct: „zona unde punem comanda să aibă altă culoare, ceva mai evident”. Câmpul are acum fundal albastru deschis, chenar gros, lupă 🔍, text mai mare; la scris/focus primește un contur luminos, iar cât timp e completat rămâne evidențiat. Doar aspect — căutarea funcționează la fel.'},
   {n:819,date:'2026-12-07',text:'Asistent AI — AWB-uri din PDF, cerut direct: „să putem adăuga PDF-uri — AWB-uri sau altele — și să întrebăm sau să facem lucruri ca: avem acest AWB în sistem? asociază acest AWB la comanda X”. 📎 acceptă acum și PDF-uri (alegere, tragere peste chat, lipire), plus butonul „📄 AWB-uri din PDF” / chip-ul „📄 AWB”. Etichetele se citesc cu același cititor ca „Asociază AWB-uri” (text, numele fișierului, AWB-uri deja cunoscute, AI doar pe paginile rămase); pentru fiecare: AWB, curier, colet N/M, comanda de pe etichetă și unde e AWB-ul în sistem (comanda, produsul, starea: în Staff / împachetată / anulată / neinclusă; găsește și AWB-urile suplimentare și pe cele scrise cu spații). Merge și fără PDF: „avem AWB 7000… în sistem?”. „Asociază AWB-ul la comanda X” (sau o etichetă al cărei AWB nu e pe comanda de pe ea) arată un buton „🔗 Asociază”; nimic nu se scrie fără apăsare + confirmare, iar asocierea e aceeași ca cea manuală din clopoțel (AWB-ul nou devine principal, cel vechi rămâne suplimentar, comanda intră în Staff; poza etichetei se generează din PDF). După asociere, asistentul verifică în bază și spune exact ce a găsit. Răspunsurile sunt scrise de cod, nu de AI. Test: node scripts/ai-awb.test.js.'},
   {n:818,date:'2026-12-07',text:'Poza etichetei AWB nu se mai pierde când comanda e scrisă în bază după citirea etichetei — caz real: comanda Trendyol 11909007905 (colet 38/49) avea AWB-ul, dar în Staff apărea doar iconița de cameră. Eticheta fusese citită la 14:38, iar comanda s-a scris în bază (inclusă) abia la 14:45; poza se genera între timp și se „salva” pe 0 rânduri, fără eroare. Acum, dacă rândul nu există încă, Admin programează completarea din arhiva de pe Mac (Desktop/AWB-uri/procesate) — și la ~20 s după orice trimitere spre Staff, cel mult o dată pe minut, tăcut. Rândurile al căror fișier lipsește din arhivă nu mai recitesc arhiva la fiecare semnal (butonul „🖼️ Completează poze AWB lipsă” încearcă tot). Tot azi: poza produsului „Tava de servit la pat… bambus 50x30x22cm” era un link mort la furnizor (404, singurul din cele 71 de poze Jumbo) — înlocuită cu pozele anunțului propriu eMAG. Test: node scripts/awb-preview-late.test.js.'},
@@ -31822,7 +31823,20 @@ let awbEmagLookupFileNames=[];
 // unul nerecunoscut — pare corect în listă, dar curierul nu-l mai livrează). Confirmat pe date reale
 // doar pentru DPD („CANCELED”, 3 etichete) — restul cuvintelor (ANULAT/STORNAT/VOID) sunt o plasă de
 // siguranță pentru celelalte curiere, netestată încă pe etichete reale ale lor.
-const AWB_CANCEL_RE=/\b(CANCELED|CANCELLED|ANULAT|STORNAT|VOID)/i;
+const AWB_CANCEL_RE=/\b(CANCELL?ED|ANULAT[AĂ]?|STORNAT[AĂ]?|VOID)(?![A-Za-zĂÂÎȘŞȚŢăâîșşțţ])/i;
+// #821 — bug real: „VoidRideR” (numele destinatarului, eMAG Courier → easybox BG) marca eticheta drept ANULATĂ
+// (regexul nu cerea sfârșit de cuvânt). Acum: doar cuvânt întreg, iar rândul de după antetul destinatarului
+// (RECIPIENT/Destinatar/Получател/Παραλήπτης…) nu se verifică deloc — un nume de client nu poate anula o etichetă.
+const AWB_RECIPIENT_HDR_RE=/^\s*(RECIPIENT|RECEIVER|DESTINATAR[A-Z]*|C[ĂA]TRE|TO|C[IÍ]MZETT|ПОЛУЧАТЕЛ|ΠΑΡΑΛΉΠΤΗΣ|ΠΑΡΑΛΗΠΤΗΣ)\b\s*:?\s*$/i;
+function awbLooksCanceled(text){
+  const lines=String(text||'').split(/\r?\n/);let skip=0;
+  for(const ln of lines){
+    if(AWB_RECIPIENT_HDR_RE.test(ln)){skip=2;continue;}
+    if(skip&&ln.trim()){skip--;continue;}
+    if(AWB_CANCEL_RE.test(ln))return true;
+  }
+  return false;
+}
 // Normalizare pentru COMPARAREA AWB-urilor — bug real, major, confirmat direct printr-un apel de test
 // către AI-ul de producție, cu eticheta reală (Király Zoltánné, cod de bare „67833 5089857 00001 36
 // 04002"): AI-ul (citire pe imagine) întoarce codul FĂRĂ spații („678335089857000013604002"), în timp ce
@@ -31854,7 +31868,7 @@ function awbLooksPlausible(awb,courier){
   return true;
 }
 function parseAwbLabelText(text){
-  const canceled=AWB_CANCEL_RE.test(text);
+  const canceled=awbLooksCanceled(text);
   // Trendyol 3P cross-border (BoxNow BG/GR) — etichetă FAN Courier de hub: „Content: <comandă>" + codul FAN „7000…001F6821".
   // Până acum n-avea regex și cădea pe AI, care alegea când codul FAN, când codul BoxNow (ex. 4676729895) pentru ACELAȘI tip de
   // etichetă — date reale din bază (23.11.2026). Acum: determinist, mereu codul FAN complet, comanda din „Content".

@@ -5,7 +5,7 @@ const fs=require('fs'),path=require('path');
 const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',src.indexOf(')',i));for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1);}}throw new Error('neînchis '+n);};
 const cst=n=>{const m=src.match(new RegExp('const '+n+'=.*?;\\n','s'));if(!m)throw new Error('lipsește '+n);return m[0];};
-const code=[cst('AWB_CANCEL_RE'),cst('AWB_KNOWN_FALSE_POSITIVES'),...['awbNorm','awbLooksPlausible','awbFromFilename','awbApplyFilenameOrderId','parseAwbLabelText'].map(grab)].join('\n')+';return{parseAwbLabelText,awbLooksPlausible,awbFromFilename,awbApplyFilenameOrderId};';
+const code=[cst('AWB_CANCEL_RE'),cst('AWB_KNOWN_FALSE_POSITIVES'),cst('AWB_RECIPIENT_HDR_RE'),...['awbLooksCanceled','awbNorm','awbLooksPlausible','awbFromFilename','awbApplyFilenameOrderId','parseAwbLabelText'].map(grab)].join('\n')+';return{awbLooksCanceled,parseAwbLabelText,awbLooksPlausible,awbFromFilename,awbApplyFilenameOrderId};';
 const A=new Function(code)();
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 
@@ -49,6 +49,15 @@ eq('Foxpost/furgefutar: Z + 9-10 cifre',[ok('Z2843859323','furgefutar.hu'),ok('X
 eq('Cargus: exact 10 cifre; telefonul fix Cargus (0219282) respins',[ok('1213629115','Cargus'),ok('12136291','Cargus'),ok('0219282','Cargus')],[true,false,false]);
 eq('curier fără regulă specifică: acceptat (neschimbat)',ok('ABC123','Sameday'),true);
 eq('gol → respins',ok('','ACS'),false);
+
+console.log('\n— #821: anulare doar pe cuvânt întreg, niciodată din numele destinatarului —');
+const emgc=n=>`eMAG Courier\nSENDER\nFirma Test\nBV_BRASOV_H02\n---6/9---\nRECIPIENT\n${n} / ***0000\nул. Test 6, Варна\neasybox Test\nObs: No observations\n012EMGXL00000000001`;
+eq('„VoidRideR” (nume destinatar) NU înseamnă anulată',A.awbLooksCanceled(emgc('VoidRideR')),false);
+eq('nume „Void” exact, pe rândul destinatarului → nu e anulare',A.awbLooksCanceled(emgc('Void')),false);
+eq('cuvinte care doar încep la fel: Cancelation/Anulatorul/Voidance → nu',[A.awbLooksCanceled('Cancelledx'),A.awbLooksCanceled('ANULATORUL'),A.awbLooksCanceled('Voidance')],[false,false,false]);
+eq('ștampile reale: CANCELED / CANCELLED / ANULAT / ANULATĂ / STORNAT / VOID',['CANCELED','CANCELLED','ANULAT','ANULATĂ','Anulata','STORNAT','VOID'].map(w=>A.awbLooksCanceled('AWB 123\n'+w+'\nx')),[true,true,true,true,true,true,true]);
+eq('ștampila tot prinsă când eticheta are și antet RECIPIENT',A.awbLooksCanceled('CANCELED\n'+emgc('Ion')),true);
+eq('DESTINATAR ROMANIA (hub FAN) nu e antet de destinatar → anularea de pe hub rămâne prinsă',A.parseAwbLabelText('CANCELED\n'+hub('BG','7000182844419001F6821','11824254420')).courierCanceled,true);
 
 console.log(failed?`\nESUATE: ${failed}`:'\nTOATE TESTELE CITIRII AWB AU TRECUT');
 process.exit(failed?1:0);
