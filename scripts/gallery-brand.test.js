@@ -7,7 +7,7 @@ const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lips
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 const mk=brand=>new Function('__s',`const __g={settings:{style:'Natural comercial',brand:__s},dna:{must_preserve:['caroserie galbenă','cupă neagră','logo XLC pe cutie','inscripția DIE CAST'],branding:['XLC'],product_type:'încărcător frontal'},plan:[]};
   function galleryFor(){return __g}function galleryVintedPrompt(){return'VINTED'}function galleryTextLayout(){return{kind:'none',lines:[]}}function galleryTextPromptBlock(){return''}function galleryCategoryBlock(){return''}
-  ${['galleryIsVinted','galleryBrandMode','galleryBrandPromptBlock','buildGalleryFramePrompt'].map(grab).join('\n')};return{galleryBrandPromptBlock,buildGalleryFramePrompt,galleryBrandMode,g:__g}`)(brand);
+  ${['galleryIsVinted','galleryFrameWantsScene','galleryStripNoPeople','galleryBrandMode','galleryBrandPromptBlock','buildGalleryFramePrompt'].map(grab).join('\n')};return{galleryBrandPromptBlock,buildGalleryFramePrompt,galleryBrandMode,g:__g}`)(brand);
 const f={position:4,type:'features',scene_description:'pe masă',generation_prompt:''};
 const R=mk(undefined),pr=R.buildGalleryFramePrompt(1,f,{chatgpt:true});
 eq('implicit: AB HOMES® (cu ®)',[R.galleryBrandMode(R.g),pr.includes('"AB HOMES®"'),/® as a small superscript/.test(pr)],['reg',true,true]);
