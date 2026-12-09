@@ -690,6 +690,31 @@ module.exports=async function handler(req,res){
       // dintr-o poză încărcată — serverul nu face fetch și nu apelează AI aici, doar salvează rezultatul.
       const linkId=Number(body.link_id);
       if(!linkId)return res.status(400).json({error:'Lipsește linkul'});
+      // Import FĂRĂ AI (Update #827): date lipite din bookmarklet (JSON-LD/og:/h1), verificate și editate de om în aplicație.
+      // Doar câmpurile completate se scriu — un câmp gol NU șterge și NU inventează nimic (fără preț 0 implicit).
+      if(body.mode==='paste'){
+        const cur=(await supa('GET',`research_links?id=eq.${linkId}&select=id,title,specs`))?.[0];
+        if(!cur)return res.status(404).json({error:'Linkul nu a fost găsit'});
+        const patch={source:'jsonld',status:'analizat',error:null,updated_at:new Date().toISOString()};
+        const t=clean(body.title).slice(0,240);if(t)patch.title=t;
+        if(!patch.title&&!clean(cur.title))return res.status(400).json({error:'Lipsește numele produsului'});
+        const pr=Number(body.price);if(body.price!==''&&body.price!=null&&Number.isFinite(pr)&&pr>0)patch.price=Math.round(pr*100)/100;
+        const cu=clean(body.currency).toUpperCase();if(/^[A-Z]{3}$/.test(cu))patch.currency=cu;
+        const d=clean(body.description).slice(0,900);if(d)patch.description=d;
+        const b=clean(body.brand).slice(0,120);if(b)patch.brand=b;
+        const e=clean(body.ean).slice(0,60);if(e)patch.ean=e;
+        const imgs=(Array.isArray(body.images)?body.images:[]).map(x=>String(x||'').trim()).filter(x=>/^https?:\/\/\S+$/i.test(x)&&x.length<=1000).slice(0,5);
+        if(imgs.length)patch.images=imgs;
+        const av=clean(body.availability).slice(0,60);
+        if(av)patch.specs={...(cur.specs&&typeof cur.specs==='object'?cur.specs:{}),Disponibilitate:av};
+        const rows=await supa('PATCH',`research_links?id=eq.${linkId}`,patch);
+        const link=rows?.[0];
+        if(!link)return res.status(404).json({error:'Linkul nu a fost găsit'});
+        const code=clean(body.productCode).slice(0,60);
+        if(code){try{const cr=await supa('PATCH',`research_links?id=eq.${linkId}`,{product_code:code});if(cr?.[0])link.product_code=cr[0].product_code;}catch(err){/* migrare product_code nerulată */}}
+        const verdict=await recalcProject(link.project_id);
+        return res.status(200).json({link,verdict:verdict.project});
+      }
       const title=clean(body.title).slice(0,240);
       if(!title)return res.status(400).json({error:'Titlul extras din screenshot este gol'});
       // Poza din screenshot rămâne salvată — folosită ulterior ca "poză principală" la generarea AI
