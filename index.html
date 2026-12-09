@@ -6417,6 +6417,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:831,date:'2026-12-10',text:'Research → „Gata de eMAG” — dimensiunile și greutatea se iau singure din mai multe locuri, cerut direct: „dacă am adăugat link cu produsul stocului, nu poate să preia direct informațiile de care avem nevoie, cum ar fi greutate și dimensiuni?”. Înainte se citeau doar din specificațiile anunțului generat (și dimensiunile Easybox ale produsului). Acum, în ordine: produsul din Inventar (dimensiunile Easybox; câmpul „Greutate / Dimensiuni” din fișă) → specificațiile anunțului → linkul de FURNIZOR al dosarului (specificațiile lui, apoi titlul și descrierea) → titlul anunțului. Se ia doar o valoare scrisă cu unitate (cm/mm, kg/g) — nimic estimat; sarcina maximă suportată („maximum 10 kg pe bară”, „sarcină maximă 5 kg”) NU e luată drept greutate; dimensiunile în mm sunt acum recunoscute și ele. Lângă fiecare valoare scrie de unde a fost luată (ex. „din linkul furnizorului”), iar când lipsește, unde s-o pui. Aceleași valori ajung în ghidul de completare eMAG și în fișierul de import.'},
   {n:830,date:'2026-12-10',text:'Research — căutarea automată eMAG/Trendyol și citirea paginilor reparate, raportat direct: „nu cred că funcționează secțiunea asta… după ce am lucrat deja dosarul” (mesajul era „nu am găsit nimic automat ([object Object])”). Cauza, verificată pe serverul live: funcția cu browserul automat (api/research-headless) cădea la pornire — pachetul puppeteer-core e modul ES, iar la publicare Vercel transforma încărcarea lui înapoi în require(), deci TOATE folosirile ei erau stricate: căutarea automată, citirea paginilor eMAG/Jumbo/Maxy când citirea simplă nu merge, „Compară catalog furnizor”. Fișierul e acum modul ES (.mjs), aceeași adresă; testat local: căutarea „buldozer metalic galben” a dat 20 de rezultate pe eMAG și 5 pe Trendyol. Plus: apelul intern merge pe adresa publică a aplicației (adresa unică a publicării poate fi protejată de Vercel), iar erorile se afișează ca text, nu „[object Object]”. „Adaugă & analizează” trimitea corect linkul; când pagina nu se poate citi, rândul apare cu „Nu s-a putut deschide automat”, iar acolo merge „📋 Lipește date”.'},
   {n:829,date:'2026-12-09',text:'Research — buton 📮 lângă PNK-ul unei listări eMAG, cerut direct: „dacă vrem să postăm acest PNK pe eMAG, să aducem aici EAN de copiat și cod produs de copiat direct, să ne fie la îndemână”. Fereastra arată, fiecare cu un click = copiat: PNK-ul, EAN-ul (primul liber din banca de coduri — se scoate din bancă abia la „✓ Am postat”, nu la simpla deschidere), ID produs (cifre) și Cod produs (AB…, din același numărător ca Generatorul), prețul recomandat pentru eMAG și pragul minim de profit, plus produsul din Inventar găsit pentru dosar și „↗ Deschide listarea pe eMAG”. „✓ Am postat pe acest PNK” marchează EAN-ul ca folosit și, dacă produsul e în Inventar, asociază PNK-ul și codul AB cu el (pentru comenzi), cu aceeași confirmare ca în fișa produsului.'},
   {n:828,date:'2026-12-09',text:'Research — datele de la furnizor se pot corecta de mână, cerut direct: „să poți edita informația de la furnizor, pentru că e greșit prețul sau altele, și să fim siguri că e ce trebuie; tot din linkul furnizorului să se ia și poza de profil”. Caz real: prețul de la Alex Store citit din screenshot ca 1121.00 RON în loc de 11.21. Buton nou ✏️ pe rândurile FURNIZOR/eMAG/Trendyol și „✏️ Editează” pe cardul furnizorului din pasul 1: formular cu valorile actuale — nume, preț, monedă, brand, vândut de, cod, EAN, disponibilitate, descriere, poze — corectezi ce e greșit și salvezi (verdictul se recalculează). Pe linkul de furnizor alegi și ⭐ poza de profil a dosarului dintre pozele lui (implicit prima, sau „păstrează poza actuală”); același ⭐ apare și la „Lipește date”. Rândurile corectate manual au ✏️ lângă sursă.'},
@@ -16121,29 +16122,59 @@ const EMAG_DEFAULT_SAFETY_TEXT='A se utiliza conform instrucțiunilor din manual
 // Volumetrie din text (titlu sau specs.Dimensiuni), ex. "33x45x22 cm" — fallback când produsul nu are
 // dimensiunile EasyBox completate, ca să nu rămână gol câmpul din ghid/XLSX ("Nu rata Volumetria").
 function parseDimsMM(text){
-  const m=String(text||'').match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*cm/i);
+  // „21 x 8.5 x 6 cm” / „210x85x60 mm” — doar cu unitate scrisă (cm/mm), nimic presupus
+  const m=String(text||'').match(/(\d+(?:[.,]\d+)?)\s*(?:cm|mm)?\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(?:cm|mm)?\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(cm|mm)\b/i);
   if(!m)return null;
-  const num=s=>Math.round(parseFloat(s.replace(',','.'))*10);
+  const k=/mm/i.test(m[4])?1:10,num=s=>Math.round(parseFloat(s.replace(',','.'))*k);
   return{l:num(m[1]),w:num(m[2]),h:num(m[3])};
+}
+// Greutate în grame dintr-un text: cu etichetă („Greutate: 1,2 kg”, „weight 250 g”) sau, când textul ÎNTREG e despre greutate
+// (valoarea unei specificații „Greutate”), direct „1.2 kg” / „250 g”. Fără unitate → nimic (nu ghicim).
+function emgWeightG(text,mode){
+  // mode: 'label' = text liber, cere eticheta „greutate/weight/masă netă” lângă număr; 'any' = câmp de greutate (fișa „Greutate /
+  // Dimensiuni”, specificația „Greutate”); 'strict' = câmp amestecat „Capacitate/Greutate”: doar valoare simplă („6 kg”) sau etichetată.
+  // Respins mereu: sarcină maximă / capacitate / „per bucată” — e ce SUPORTĂ produsul, nu cât cântărește (caz real: umerașe „5 kg”).
+  const t=String(text||'');
+  const lab=t.match(/(?:greutate[a-zăâîșşțţ ]{0,14}|weight|mas[aă]\s*net[aă]?)\s*[:\-]?\s*([\d]+(?:[.,]\d+)?)\s*(kg|g|gr)\b/i);
+  let m=lab;
+  if(!m&&mode!=='label'){
+    if(/max|sarcin|suport|rezist|capacitat|[iî]nc[aă]rc|\bper\b|fiecare|până la|pana la/i.test(t))return'';
+    m=mode==='strict'?t.match(/^\s*~?\s*([\d]+(?:[.,]\d+)?)\s*(kg|g|gr)\s*$/i):t.match(/([\d]+(?:[.,]\d+)?)\s*(kg|g|gr)\b/i);
+  }
+  if(!m)return'';
+  const v=parseFloat(m[1].replace(',','.'));if(!(v>0))return'';
+  return Math.round(/kg/i.test(m[2])?v*1000:v);
+}
+// #831 — surse pentru dimensiuni/greutate, în ordine: produsul din Inventar (Easybox L×l×Î; câmpul „Greutate / Dimensiuni”) →
+// specificațiile anunțului → linkul de FURNIZOR al dosarului (specificații, apoi descriere) → titlul anunțului.
+// Cerut direct: „dacă am adăugat link cu produsul stocului, nu poate să preia direct informațiile… greutate și dimensiuni?”
+function emgDimsWeightSources(l,proj,p){
+  const out=[];
+  const specPairs=(specs,src)=>Object.entries(specs&&typeof specs==='object'?specs:{}).forEach(([k,v])=>{
+    const key=String(k||''),val=String(v||'');if(!val)return;
+    if(/dimensiun|m[aă]rime|size|l\s*x\s*l/i.test(key))out.push({kind:'dims',text:val,src});
+    if(/greutat|weight|mas[aă]/i.test(key))out.push({kind:'weight',text:val,src,mode:/capacitat|sarcin|max/i.test(key)?'strict':'any'});
+  });
+  if(p&&p.dims){out.push({kind:'dims',text:p.dims,src:'fișa produsului din Inventar'});out.push({kind:'weight',text:p.dims,src:'fișa produsului din Inventar',mode:'any'});}
+  specPairs(l?.specs,'specificațiile anunțului');
+  const sup=(proj?.links||[]).filter(x=>x.platform==='furnizor');
+  sup.forEach(x=>specPairs(x.specs,'linkul furnizorului'));
+  sup.forEach(x=>{const t=[x.title,x.description].filter(Boolean).join(' · ');if(t){out.push({kind:'dims',text:t,src:'linkul furnizorului (descriere)'});out.push({kind:'weight',text:t,src:'linkul furnizorului (descriere)',mode:'label'});}});
+  if(l?.title)out.push({kind:'dims',text:l.title,src:'titlul anunțului'});
+  return out;
 }
 function emagManualGuideData(l,proj){
   const row=emagNewProductRow(l,proj);
   const f=Object.fromEntries(EMAG_NEW_PRODUCT_CODES.map((c,i)=>[c,row[i]]));
-  const p=P.find(x=>(f.ean&&String(x.sku||'').replace(/\D/g,'')===f.ean)||researchNorm(x.name)===researchNorm(proj?.title||f.name));
+  const p=(proj&&typeof rsxInvMatch==='function'?rsxInvMatch(proj,proj.links||[]):null)||P.find(x=>(f.ean&&String(x.sku||'').replace(/\D/g,'')===f.ean)||researchNorm(x.name)===researchNorm(proj?.title||f.name));
   const mm=v=>v?Math.round(v*10):'';
-  let volume={l:mm(p?.easyboxL),w:mm(p?.easyboxW),h:mm(p?.easyboxT)};
-  if(!volume.l&&!volume.w&&!volume.h){
-    const specs=l?.specs||{};
-    volume=parseDimsMM(specs.Dimensiuni||specs['Dimensiuni produs'])||parseDimsMM(l?.title)||volume;
-  }
-  // Greutate — căutăm un număr urmat de kg/g în specificațiile deja extrase (research AI), nu inventăm.
-  let weightG='';
-  const gTxt=String((l?.specs||{}).Greutate||(l?.specs||{})['Greutate/Dimensiuni']||'');
-  const gm=gTxt.match(/([\d.,]+)\s*kg/i),ggm=gTxt.match(/([\d.,]+)\s*g\b/i);
-  if(gm)weightG=Math.round(parseFloat(gm[1].replace(',','.'))*1000);
-  else if(ggm)weightG=Math.round(parseFloat(ggm[1].replace(',','.')));
+  let volume={l:mm(p?.easyboxL),w:mm(p?.easyboxW),h:mm(p?.easyboxT)},volumeSrc=volume.l&&volume.w&&volume.h?'produsul din Inventar (Easybox)':'';
+  const srcs=emgDimsWeightSources(l,proj,p);
+  if(!volumeSrc){for(const s0 of srcs.filter(x=>x.kind==='dims')){const v=parseDimsMM(s0.text);if(v&&v.l&&v.w&&v.h){volume=v;volumeSrc=s0.src;break;}}}
+  let weightG='',weightSrc='';
+  for(const s0 of srcs.filter(x=>x.kind==='weight')){const g=emgWeightG(s0.text,s0.mode||'label');if(g){weightG=g;weightSrc=s0.src;break;}}
   const characteristics=Object.entries(l?.specs||{}).filter(([k,v])=>k&&v&&k!=='Brand');
-  return{f,volume,weightG,characteristics,descHtml:l?.description_html||'',descPlain:f.description};
+  return{f,volume,weightG,volumeSrc,weightSrc,characteristics,descHtml:l?.description_html||'',descPlain:f.description};
 }
 function emgGuideRow(label,value,opts){
   opts=opts||{};
@@ -16224,8 +16255,8 @@ function emgReadyChecks(l,proj){
     {k:'ean',ok:eanOk,t:'Cod EAN',d:eanOk?l.ean:'nealocat',act:eanOk?null:['🔢 Alocă din bancă','emgReadyAct(\'ean\')']},
     {k:'code',ok:!!l.emag_id,t:'ID produs + Cod produs',d:l.emag_id?`${l.emag_id} · AB${l.emag_id}`:'nealocat',act:l.emag_id?null:['🏷 Alocă cod','emgReadyAct(\'code\')']},
     {k:'price',ok:!!f.sale_price,t:'Preț de vânzare (fără TVA)',d:f.sale_price?`${(Number(f.sale_price)||0).toFixed(2)} RON`:'lipsește prețul de achiziție din dosar'},
-    {k:'dims',ok:!!(v.l&&v.w&&v.h),t:'Dimensiuni (L × l × Î)',d:v.l&&v.w&&v.h?`${v.l} × ${v.w} × ${v.h} mm`:'pune „Dimensiuni: 33x45x22 cm” în specificații'},
-    {k:'weight',ok:!!d.weightG,t:'Greutate',d:d.weightG?`${d.weightG} g`:'pune „Greutate: 1.2 kg” în specificații'},
+    {k:'dims',ok:!!(v.l&&v.w&&v.h),t:'Dimensiuni (L × l × Î)',d:v.l&&v.w&&v.h?`${v.l} × ${v.w} × ${v.h} mm · din ${d.volumeSrc||'specificații'}`:'nu apar nicăieri cu unitate (cm/mm) — pune „Dimensiuni: 33x45x22 cm” în fișa produsului, pe linkul furnizorului (✏️) sau în specificații'},
+    {k:'weight',ok:!!d.weightG,t:'Greutate',d:d.weightG?`${d.weightG} g · din ${d.weightSrc||'specificații'}`:'nu apare nicăieri cu unitate (kg/g) — pune „Greutate: 1.2 kg” în fișa produsului (Greutate / Dimensiuni), pe linkul furnizorului sau în specificații'},
     {k:'party',ok:!!(f.manufacturer_name&&f.responsible_name),t:'Producător + persoană responsabilă UE',d:f.manufacturer_name?(f.responsible_name?f.manufacturer_name:'lipsește persoana responsabilă UE'):'necompletat pentru furnizorul dosarului',act:(f.manufacturer_name&&f.responsible_name)?null:['🏭 Completează','emgReadyAct(\'party\')']}
   ];
 }
