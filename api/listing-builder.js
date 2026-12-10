@@ -499,6 +499,14 @@ Returnează STRICT JSON valid:
 {"listings":[{"url":"...","platform":"eMAG/Trendyol/altul","extracted_title":"...","price":0,"currency":"RON","match_score":0,"is_same_product":"da/probabil/incert/nu","optimization_score":0,"strengths":["..."],"weaknesses":["..."],"reusable_parts":["..."],"specs_found":["..."],"image_notes":"..."}],"price_summary":{"valid_prices":[0],"min":0,"max":0,"average":0,"median":0,"recommended_reference_price":0,"notes":"..."},"best_patterns":["..."],"missing_info":["..."],"improved_listing":{"title":"...","title_trendyol":"...","short_title":"...","description":"...","description_html":"<p>...</p>","bullets":["..."],"seo_keywords":["..."],"specs":{"Brand":"AB HOMES","Material":"...","Dimensiuni":"...","Culoare":"...","Utilizare":"..."},"category_emag":"...","category_trendyol":"...","main_image":"https://...","images":["https://..."],"source_notes":"..."}}`;
 }
 
+// Copie identică din index.html (Update #848) — scripts/description-images.test.js le compară.
+// #848: notă la finalul fiecărei descrieri (cerută explicit) — mereu ultimul rând, o singură dată, după poze
+const LISTING_DISCLAIMER='Notă: Descrierea și imaginile acestei listări au fost realizate cu ajutorul instrumentelor AI. Pot apărea mici neconcordanțe, pentru care ne cerem scuze. De asemenea, produsul poate prezenta mici diferențe de detaliu (de exemplu nuanțe, finisaje sau ambalaj), în funcție de loturile primite de la furnizori.';
+function withDisclaimer(html){
+  const h=String(html||'').replace(/<p[^>]*>\s*(<(em|i|small)[^>]*>\s*)?Notă: Descrierea și imaginile acestei listări[\s\S]*?<\/p>/gi,'').trim();
+  if(!h)return h;
+  return h+'<p><em>'+LISTING_DISCLAIMER+'</em></p>';
+}
 // Copie identică a funcției din index.html (Update #836) — ține-le sincronizate (scripts/description-images.test.js le compară).
 function interleaveDescImages(html){
   // #836: pozele din descriere se pun PRINTRE secțiunile de text, nu grupate la final. Pur, pe text (merge și în Node).
@@ -604,7 +612,7 @@ module.exports=async function handler(req,res){
       ['title','title_trendyol','short_title','description'].forEach(k=>{if(listing[k])listing[k]=fixPlainTextSpacing(listing[k]);});
       if(Array.isArray(listing.bullets))listing.bullets=listing.bullets.map(fixPlainTextSpacing);
       if(listing.specs)for(const k of Object.keys(listing.specs))listing.specs[k]=fixPlainTextSpacing(listing.specs[k]);
-      if(listing.description_html)listing.description_html=interleaveDescImages(fixHtmlTagSpacing(listing.description_html));   // #836: poze printre secțiuni
+      if(listing.description_html)listing.description_html=withDisclaimer(interleaveDescImages(fixHtmlTagSpacing(listing.description_html)));   // #836 poze printre secțiuni + #848 nota de la final
       if(!listing.description&&listing.description_html){
         listing.description=listing.description_html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,1800);
       }
