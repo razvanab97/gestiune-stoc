@@ -6,8 +6,8 @@ const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lips
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 const P=[{name:'Lampa Birou LED'}];
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const A=new Function('P','esc',`const rsxStepOpen=new Map();const genInProgress=new Set();function verdictColor(){return'#000'}function researchPlatAggHtml(){return'<div class="agg"></div>'}
-${grab('rpxNorm')}${grab('rsxInvMatch')}${grab('rsxStepsState')}${grab('rsxStepsHtml')};return{rsxStepsState,rsxStepsHtml,rsxStepOpen}`)(P,esc);
+const A=new Function('P','esc',`const rsxStepOpen=new Map();let RSX_SUP_ONLY=new Set(),rsxSupOnlyLoading=Promise.resolve();const genInProgress=new Set();function verdictColor(){return'#000'}function researchPlatAggHtml(){return'<div class="agg"></div>'}
+${grab('rpxNorm')}${grab('rsxSupOnly')}${grab('rsxSupOnlyLoad')}${grab('rsxInvMatch')}${grab('rsxStepsState')}${grab('rsxStepsHtml')};return{rsxStepsState,rsxStepsHtml,rsxStepOpen,SO:RSX_SUP_ONLY}`)(P,esc);
 const L=(platform,o={})=>({platform,price:50,...o});
 const cur=p=>A.rsxStepsState(p,p.links||[]).cur+1;
 eq('dosar gol → pasul 1 (furnizor)',cur({title:'X',links:[]}),1);
@@ -38,5 +38,15 @@ eq('cardul furnizorului: titlu escapat, preț, cod, poze; pasul 1 gata',[h4.incl
 const WL=[{platform:'furnizor',url:'https://maxy.ro/x',status:'aștept screenshot'}];const h5=A.rsxStepsHtml({id:8,title:'X',links:WL},{links:WL,table:'',competitorMin:0,hasListing:false});
 eq('pagină furnizor necitită → avertisment cu ce ai de făcut',h5.includes('nu s-a putut citi automat'),true);
 eq('escaping în titlul anunțului',A.rsxStepsHtml({id:1,title:'X',verdict:'Ok',listing:{title:'<b>x</b>'},links:[L('emag')]},{links:[L('emag')],table:'t',competitorMin:50,hasListing:true}).includes('<b>x</b>'),false);
+
+// #852 — „Lucrează doar pe linkul furnizorului”
+A.SO.add(90);
+const so={id:90,title:'X',verdict:'Evită',links:[F]};
+eq('doar pe furnizor → pașii 2-4 săriți, pasul curent = 5 (anunțul)',cur(so),5);
+const hs=A.rsxStepsHtml(so,{links:[F],table:'',competitorMin:0,hasListing:false});
+eq('3 pași marcați „sărit”, fără avertismentul „Evită”, cu „Revino”',[(hs.match(/rsx-step done skip|rsx-step done cur skip|class="rsx-step done[^"]*skip/g)||[]).length,hs.includes('probabil nu merită'),hs.includes('Revino la căutarea concurenței'),hs.includes('Din linkul furnizorului')],[3,false,true,true]);
+eq('doar pe furnizor + anunț generat → pasul 6',cur({...so,listing:{title:'T'}}),6);
+eq('alt dosar (neales) → neschimbat',[cur({id:91,title:'X',links:[F]}),A.rsxStepsHtml({id:91,title:'X',links:[F]},{links:[F],table:'',competitorMin:0,hasListing:false}).includes('Lucrează doar pe linkul furnizorului')],[2,true]);
+eq('fără link de furnizor, butonul e dezactivat',/disabled title="Pune întâi linkul furnizorului/.test(A.rsxStepsHtml({id:92,title:'X',links:[]},{links:[],table:'',competitorMin:0,hasListing:false})),true);
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');
 process.exit(failed?1:0);

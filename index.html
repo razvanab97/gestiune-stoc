@@ -2651,6 +2651,8 @@ textarea.listing-html-raw{width:100%;min-height:180px;box-sizing:border-box;resi
 .rsx-step-now{margin-left:auto;font-size:12px;font-weight:800;letter-spacing:.08em;color:#fff;background:var(--bl);padding:4px 10px;border-radius:99px}
 .rsx-step.cur{border:2px solid var(--bl);box-shadow:0 6px 22px rgba(46,144,250,.15)}.rsx-step.cur .rsx-step-n{background:var(--bl);color:#fff}
 .rsx-step.done .rsx-step-n{background:var(--gr);color:#fff}.rsx-step.done .rsx-step-t span{color:var(--gr)}
+.rsx-step.skip .rsx-step-n{background:var(--bg3,#eef0f4);color:var(--t3)}.rsx-step.skip .rsx-step-t span{color:var(--t3);font-style:italic}.rsx-step.skip{opacity:.75}
+.rsx-suponly{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}.rsx-suponly span{color:var(--t3);font-size:14px;flex:1;min-width:220px}
 .rsx-step.later>summary{opacity:.6}
 .rsx-step-body{padding:4px 16px 16px 68px;display:flex;flex-direction:column;gap:12px}
 .rsx-step-main{font-size:18px;padding:12px 18px}
@@ -6483,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:852,date:'2026-12-10',text:'Research — „🏷 Lucrează doar pe linkul furnizorului”, cerut direct: „atunci când nu avem 1 sau 2 linkuri — deloc —, să rămână linkul furnizorului și informația de acolo și să lucrăm pe ea; de ceva, putem selecta doar: lucrează pe link furnizor”. La pasul 2 (concurența) e un buton nou: dosarul sare peste pașii 2, 3 și 4 (căutare concurență, verificare, verdict) — apar cu ↷ „sărit” — și trece direct la pasul 5, „Generează anunțul”, din numele, pozele, caracteristicile și descrierea de la furnizor. Avertismentul „Verdictul e Evită” nu mai apare pe aceste dosare (verdictul fără concurență nu are sens), iar în listă butonul „pasul următor” devine „✨ Generează anunț”. Prețul de vânzare îl stabilești tu. Se poate anula oricând cu „↺ Revino la căutarea concurenței”. Alegerea se salvează pe dosar (în setările aplicației, fără migrare).'},
   {n:851,date:'2026-12-10',text:'Galeria AI produs — „📋 Copiază toate” pe fiecare secțiune, cerut direct: „adaugă buton de copiază-le pe toate din secțiunile astea”. Lângă titlul „eMAG / Trendyol” și lângă „📱 Vinted” e acum un buton care copiază deodată prompturile tuturor cadrelor ACTIVE din secțiunea respectivă (cele debifate nu intră), numerotate în ordine: „1. prompt”, „2. prompt”… (cerut: „cu cifre fiecare”). Butonul arată câte cadre copiază. Sfat: în ChatGPT trimite-le pe rând — un cadru pe mesaj, cu pozele de referință atașate — ca fiecare poză să iasă cum trebuie.'},
   {n:850,date:'2026-12-10',text:'„📋 eMAG — Listing Readiness” se poate închide, cerut direct: „fă derulantă această secțiune, să o putem închide când nu avem nevoie de ea”. Apasă pe titlu ca să o restrângi sau să o deschizi; închisă, arată doar titlul, scorul și statusul (ex. „51% · NOT READY”). Alegerea se ține minte pentru următoarele anunțuri deschise în același browser.'},
   {n:849,date:'2026-12-10',text:'Formularul eMAG — dimensiunile corecte și prețurile completate automat, întrebat direct pe figurina Moș Crăciun: „am cerut să avem presetat și aici; de ce nu avem, dacă în anunț scrie clar că produsul are 45 cm înălțime, 20 lățime și 15 lungime?”. (1) Dimensiunile: aplicația citea doar „45 x 20 x 15 cm” (fără etichete) și lua primul număr drept lungime; furnizorul scrie însă clar „înălțime 45 cm, lățime 20 cm, lungime 15 cm” (iar descrierea generată de AI le inversase). Acum se caută întâi dimensiunile CU etichetă — furnizorul are prioritate, apoi fișa produsului și anunțul — și abia apoi forma „A x B x C”: rezultă Lungime 150 mm, Lățime 200 mm, Înălțime 450 mm (și în caracteristici, ghid, fișierul de import). (2) Completarea automată (🧩) pune acum și prețurile: Preț vânzare (fără TVA), PRP (egal cu prețul de vânzare — fără reducere falsă), Prag minim și Prag maxim, pe lângă stoc, garanție, volumetrie, caracteristici și GPSR. Reamintire: formularul eMAG nu se poate completa singur din aplicație — pe fiecare pas apeși bookmarkletul „🧩 Completează eMAG”, după „📋 Copiază datele pentru formular”.'},
@@ -13972,6 +13975,25 @@ function rsxInvMatch(p,links){
   const m=findExistingProduct({name:p.title||'',sku:code,supplierSku:code});
   return m&&m.product&&(m.confidence!=='name'||m.score>=.85)?m.product:null;
 }
+// #852 — „Lucrează doar pe linkul furnizorului”: fără concurență pe eMAG/Trendyol (sau prea puțină), pașii 2-4 se sar
+// și anunțul se face din datele furnizorului. Alegerea per dosar e în setari_app.research_supplier_only = [id,…] (fără migrare).
+const RSX_SUP_ONLY_KEY='research_supplier_only';let RSX_SUP_ONLY=null,rsxSupOnlyLoading=null;
+function rsxSupOnly(id){return!!(RSX_SUP_ONLY&&RSX_SUP_ONLY.has(Number(id)));}
+function rsxSupOnlyLoad(){
+  if(RSX_SUP_ONLY||rsxSupOnlyLoading)return rsxSupOnlyLoading;
+  rsxSupOnlyLoading=(async()=>{let ids=[];try{const r=await fetch('/api/settings?key='+RSX_SUP_ONLY_KEY);const d=await r.json();const v=d&&d.value?JSON.parse(d.value):[];if(Array.isArray(v))ids=v;}catch(e){}
+    RSX_SUP_ONLY=new Set(ids.map(Number).filter(Boolean));if(RSX_SUP_ONLY.size&&typeof renderResearchProjects==='function')renderResearchProjects();})();
+  return rsxSupOnlyLoading;
+}
+async function rsxSetSupOnly(id,on){
+  id=Number(id);await rsxSupOnlyLoad();if(!RSX_SUP_ONLY)RSX_SUP_ONLY=new Set();   // întâi citirea din bază, altfel ea ar scrie peste alegere
+  const was=RSX_SUP_ONLY.has(id);if(on)RSX_SUP_ONLY.add(id);else RSX_SUP_ONLY.delete(id);
+  [2,3,4,5].forEach(n=>rsxStepOpen.delete(id+':'+n));
+  renderResearchProjects();
+  try{const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:RSX_SUP_ONLY_KEY,value:JSON.stringify([...RSX_SUP_ONLY])})});if(!r.ok)throw new Error('HTTP '+r.status);
+    toast(on?'✓ Dosarul lucrează doar pe linkul furnizorului — treci direct la anunț':'↺ Concurența e din nou un pas al dosarului');}
+  catch(e){if(was)RSX_SUP_ONLY.add(id);else RSX_SUP_ONLY.delete(id);renderResearchProjects();toast('Nu am putut salva alegerea: '+(e.message||e),'err');}
+}
 function rsxStepsState(p,links){
   const mk=links.filter(l=>l.platform==='emag'||l.platform==='trendyol');
   const priced=mk.filter(l=>Number(l.price)>0);
@@ -13982,19 +14004,23 @@ function rsxStepsState(p,links){
   const posted=!!(p.listing&&p.listing.emag_pnk);
   // #826: pasul 1 = linkul produsului propriu, de la furnizor (de acolo vin numele, poza, codul, prețul, caracteristicile)
   const sup=links.filter(l=>l.platform==='furnizor'),supOk=sup.find(l=>l.status!=='eroare'&&l.status!=='aștept screenshot')||null;
-  const done=[sup.length>0,mk.length>0,mk.length>0&&priced.length>0&&!pend.length,hasVerdict,hasListing,!!p.finalizat||posted];
+  const supOnly=rsxSupOnly(p.id);   // #852: pașii 2-4 (concurență, verificare, verdict) săriți
+  const done=[sup.length>0,supOnly||mk.length>0,supOnly||mk.length>0&&priced.length>0&&!pend.length,supOnly||hasVerdict,hasListing,!!p.finalizat||posted];
   let cur=done.findIndex(x=>!x);if(cur<0||p.finalizat)cur=done.length;   // dosar închis = gata, chiar dacă a rămas ceva nebifat
-  return{sup,supOk,mk,priced,pend,v,hasVerdict,hasListing,inInv,invP,posted,done,cur};
+  return{sup,supOk,mk,priced,pend,v,hasVerdict,hasListing,inInv,invP,posted,done,cur,supOnly};
 }
 function rsxStepsHtml(p,c){
+  rsxSupOnlyLoad();
   const id=Number(p.id),links=c.links||[],st=rsxStepsState(p,links);
   const nE=st.mk.filter(l=>l.platform==='emag').length,nT=st.mk.length-nE;
   const money=v=>Number(v)?Number(v).toFixed(2)+' RON':'—';
   const step=(n,title,what,summary,inner)=>{
     const i=n-1,isDone=st.done[i],isCur=i===st.cur,k=id+':'+n;
     const open=rsxStepOpen.has(k)?rsxStepOpen.get(k):isCur;
-    return`<details class="rsx-step${isDone?' done':''}${isCur?' cur':''}${!isDone&&!isCur?' later':''}" ${open?'open':''} ontoggle="rsxStepToggle(${id},${n},this)">
-      <summary><span class="rsx-step-n">${isDone?'✓':n}</span><span class="rsx-step-t"><b>${title}</b><span>${isDone&&summary?summary:what}</span></span>${isCur?'<span class="rsx-step-now">ACUM</span>':''}</summary>
+    const skip=st.supOnly&&n>=2&&n<=4;
+    if(skip)summary='sărit — lucrezi doar pe linkul furnizorului';
+    return`<details class="rsx-step${isDone?' done':''}${skip?' skip':''}${isCur?' cur':''}${!isDone&&!isCur?' later':''}" ${open?'open':''} ontoggle="rsxStepToggle(${id},${n},this)">
+      <summary><span class="rsx-step-n">${skip?'↷':isDone?'✓':n}</span><span class="rsx-step-t"><b>${title}</b><span>${isDone&&summary?summary:what}</span></span>${isCur?'<span class="rsx-step-now">ACUM</span>':''}</summary>
       <div class="rsx-step-body">${inner}</div></details>`;
   };
   const verdictChip=st.v?`<span class="rsx-step-verdict" style="color:${verdictColor(p.verdict)};border-color:${verdictColor(p.verdict)}">${esc(st.v)}</span>`:'';
@@ -14014,9 +14040,12 @@ function rsxStepsHtml(p,c){
       ${st.sup.length?'':'<div class="rsx-step-hint">Linkurile eMAG/Trendyol puse aici merg automat la concurență (pasul 2).</div>'}
       ${st.sup.length?'<div class="rsx-step-hint">Date greșite? ✏️ Editează le corectezi de mână; 📋 Lipește date le ia exact de pe pagina furnizorului (bookmarkletul 📑 Preia produs), fără AI.</div>':''}`);
   const s1=step(2,'Găsește concurența pe eMAG și Trendyol','Caută automat după titlu — sau adaugă tu linkuri/PDF dacă nu găsește.',`${st.mk.length} listări găsite (eMAG ${nE} · Trendyol ${nT})`,`
+      ${st.supOnly?`<div class="rsx-step-ok">↷ Dosarul lucrează doar pe linkul furnizorului — fără concurență, fără verdict; anunțul se face din datele furnizorului.</div>
+      <button class="rsx-btn rsx-btn-secondary rsx-btn-sm" onclick="rsxSetSupOnly(${id},false)">↺ Revino la căutarea concurenței</button>`:`
       <button class="rsx-btn rsx-btn-primary blue rsx-step-main" id="rp-autosearch-btn-${id}" onclick="autoSearchResearchProject(${id})">🔍 Caută automat, după titlul dosarului</button>
+      <div class="rsx-suponly"><button class="rsx-btn rsx-btn-secondary rsx-btn-sm" onclick="rsxSetSupOnly(${id},true)" ${st.sup.length?'':'disabled title="Pune întâi linkul furnizorului (pasul 1)"'}>🏷 Lucrează doar pe linkul furnizorului</button><span>Nu există (sau sunt prea puține) listări pe eMAG/Trendyol? Sari peste concurență și verdict — anunțul se face din informațiile de la furnizor.</span></div>`}
       <div id="rp-autosearch-results-${id}"></div>
-      <details class="rsx-step-alt"${st.mk.length?'':' open'}><summary>Nu a găsit ce trebuie? Adaugă manual</summary>
+      <details class="rsx-step-alt"${st.mk.length||st.supOnly?'':' open'}><summary>Nu a găsit ce trebuie? Adaugă manual</summary>
         <div class="rsx-add"><textarea id="rp-links-${id}" placeholder="Lipește linkuri eMAG/Trendyol (până la 25), câte unul pe linie"></textarea><button class="rsx-btn rsx-btn-primary blue" onclick="addResearchProjectLinks(${id})">+ Adaugă &amp; analizează</button></div>
         <div class="rsx-pdf-row" title="Strânge screenshot-uri ale rezultatelor căutării în PDF-uri și încarcă-le aici — AI extrage fiecare anunț găsit">
           <input type="file" accept="application/pdf" multiple id="rppdf-emag-${id}" style="display:none" onchange="uploadResearchPdfFile(${id},'emag',this)">
@@ -14048,8 +14077,9 @@ function rsxStepsHtml(p,c){
   const busy=typeof genInProgress!=='undefined'&&genInProgress.has(id);
   const s4=step(5,'Generează anunțul eMAG','Titlu, descriere, caracteristici și poze — din tot ce e în dosar.',
       st.hasListing?'Anunț generat — '+esc(String(p.listing.title).slice(0,70)):'',`
-      ${!st.hasVerdict&&!st.hasListing?'<div class="rsx-step-todo">Recomandat: fă întâi pasul 4, ca să știi dacă produsul merită.</div>':''}
-      ${/evit/i.test(st.v)?'<div class="rsx-step-todo">⚠ Verdictul e „Evită” — probabil nu merită anunțul; poți închide dosarul (☑ Finalizat).</div>':''}
+      ${st.supOnly?'<div class="rsx-step-ok">🏷 Din linkul furnizorului: nume, poze, caracteristici, descriere. Prețul de vânzare îl stabilești tu (fără prețuri de concurență).</div>':''}
+      ${!st.supOnly&&!st.hasVerdict&&!st.hasListing?'<div class="rsx-step-todo">Recomandat: fă întâi pasul 4, ca să știi dacă produsul merită.</div>':''}
+      ${!st.supOnly&&/evit/i.test(st.v)?'<div class="rsx-step-todo">⚠ Verdictul e „Evită” — probabil nu merită anunțul; poți închide dosarul (☑ Finalizat).</div>':''}
       <div class="rsx-step-row">
         <button class="rsx-btn rsx-btn-primary rsx-step-main" id="rp-build-${id}" onclick="buildListingFromProject(${id})" ${busy?'disabled':''}>${busy?'⏳ Generez…':st.hasListing?'✨ Regenerează anunțul':'✨ Generează anunțul'}</button>
         ${st.hasListing?`<button class="rsx-btn rsx-btn-secondary rsx-btn-sm" onclick="showSavedProjectListing(${id})">👁 Vezi anunțul</button>`:''}
@@ -14704,6 +14734,7 @@ const RPX_STAGES=[
 function rpxStage(p){
   if(p.finalizat)return'done';
   if(p.listing&&p.listing.title)return'listing';
+  if(rsxSupOnly(p.id))return'decide';   // #852: doar pe furnizor → următorul pas e anunțul
   const v=String(p.verdict||'');
   return(!v||/insuficient/i.test(v))?'research':'decide';
 }
@@ -14741,7 +14772,7 @@ function rpxNextStepHtml(p){
   const st=rpxStage(p),id=Number(p.id);
   if(st==='research')return`<button type="button" class="rpx-next" onclick="event.stopPropagation();rpxNext(${id},'search')" title="Pasul următor: găsește concurenții de pe eMAG/Trendyol ca să aflăm prețul de piață">🔍 Caută concurență</button>`;
   if(st==='decide'){
-    if(/evit/i.test(String(p.verdict||'')))return`<button type="button" class="rpx-next rpx-next-mute" onclick="event.stopPropagation();toggleProjectFinalized(${id},true)" title="Verdictul e „Evită” — închide dosarul ca să nu mai încarce lista">✓ Închide dosarul</button>`;
+    if(!rsxSupOnly(p.id)&&/evit/i.test(String(p.verdict||'')))return`<button type="button" class="rpx-next rpx-next-mute" onclick="event.stopPropagation();toggleProjectFinalized(${id},true)" title="Verdictul e „Evită” — închide dosarul ca să nu mai încarce lista">✓ Închide dosarul</button>`;
     const busy=typeof genInProgress!=='undefined'&&genInProgress.has(id);
     return`<button type="button" class="rpx-next" ${busy?'disabled':''} onclick="event.stopPropagation();buildListingFromProject(${id})" title="Pasul următor: generează anunțul eMAG din tot ce e în dosar">${busy?'⏳ Generez…':'✨ Generează anunț'}</button>`;
   }
@@ -15501,7 +15532,16 @@ async function buildListingFromProject(projectId){
   // ca extraPages, în loc să încerce serverul un fetch care oricum ar eșua (Jumbo 403, pdf-import:// fals).
   const urls=[...new Set(tracked.filter(l=>/^https?:\/\//i.test(l.url||'')&&l.source!=='screenshot').map(l=>l.url||l.normalized_url))].slice(0,MAX_RESEARCH_LINKS);
   const extraPages=tracked.filter(l=>l.source==='screenshot'||l.source==='pdf').map(l=>({url:l.url,platform:l.platform,title:l.title,description:l.description,price:l.price,currency:l.currency})).slice(0,MAX_RESEARCH_LINKS);
-  if(urls.length+extraPages.length<2){toast('Adaugă cel puțin 2 linkuri/anunțuri analizate în dosar pentru un anunț bun','err');return;}
+  // #852: dosar „doar pe linkul furnizorului” — ajunge 1 link; datele deja citite/lipite ale furnizorului (titlu, descriere,
+  // caracteristici) se trimit și direct, ca rezervă: paginile Jumbo/Maxy blochează des citirea repetată de pe server.
+  const supOnly=rsxSupOnly(pr.id);
+  if(supOnly){
+    for(const l of(pr.links||[]).filter(l=>l.platform==='furnizor'&&l.title&&l.source!=='screenshot'&&l.source!=='pdf')){
+      const sp=l.specs&&typeof l.specs==='object'?Object.entries(l.specs).filter(([k,v])=>k&&v!=null&&String(v).trim()).map(([k,v])=>k+': '+v).join('; '):'';
+      extraPages.unshift({url:l.url,platform:'furnizor',title:l.title,description:[sp?'Caracteristici: '+sp:'',String(l.description||'')].filter(Boolean).join('\n').slice(0,900),price:l.price,currency:l.currency});
+    }
+  }
+  if(urls.length+extraPages.length<(supOnly?1:2)){toast(supOnly?'Linkul furnizorului nu are încă date citite — folosește ✏️ Editează sau 📋 Lipește date la pasul 1':'Adaugă cel puțin 2 linkuri/anunțuri analizate în dosar pentru un anunț bun','err');return;}
   // Bug real găsit: la generarea anunțului, serverul re-încearcă un fetch LIVE al fiecărui link ca să
   // scoată poze — dar dacă fetch-ul ăsta eșuează (eMAG blochează des cereri repetate), anunțul ieșea cu
   // ZERO poze, deși dosarul avea deja zeci capturate cu succes la adăugarea linkurilor. Le trimitem acum
