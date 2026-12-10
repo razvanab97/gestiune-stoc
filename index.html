@@ -6485,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:855,date:'2026-12-11',text:'Galerie AI produs — pozele care n-au ce căuta se pot scoate, cerut direct: „să putem șterge aici pozele care nu au ce căuta în galerie”. La „Fotografii originale produs”, fiecare poză are acum un × în colț: o scoate din listă (și din referințele selectate) pentru acest dosar — steaguri, logouri, certificate, pătrate goale. Locul ei îl poate lua o altă poză din dosar. Poza nu se șterge din dosar: rămâne pe link și în „Poze selectate”; dacă ai scos greșit, „↺ Repune pozele scoase (N)” sub listă le aduce înapoi.'},
   {n:854,date:'2026-12-11',text:'„✨ Descriere amplă cu poze” — fiecare poză lângă textul despre același subiect, cerut direct: „pozele din descriere să fie poziționate acolo unde au sens pe baza subiectului — de exemplu poza cu specificații acolo unde se zice de specificații; unde nu avem poză pentru o secțiune, să se pună una generală sau chiar cu alt subiect, dar dacă avem subiectul unei poze, să se asocieze poza în apropiere”. După ce scrie textul, AI se uită la poze (inclusiv cele încărcate de pe PC) și spune ce arată fiecare și lângă ce secțiune are sens: dimensiuni/specificații → detalii tehnice, conținutul cutiei → ce primești, cineva folosind produsul → utilizare/beneficii, poza principală → introducere. Pozele generale umplu secțiunile rămase fără poză (max. 2 poze pe secțiune). Dacă AI nu răspunde, potrivirea se face după rolul cunoscut al pozei (cadrul din galerie sau rolul din anunț). Fiecare poză primește și un text alternativ cu ce arată (bun pentru SEO). Pozele astfel puse rămân pe loc la „🧩 Intercalează pozele” și când adaugi alte poze.'},
   {n:853,date:'2026-12-10',text:'Anunțul Vinted — fără nota despre conținut realizat cu AI, cerut direct: „când facem anunț pentru Vinted, la descriere să nu fie pusă nota de conținut generat cu AI — aici nu avem nevoie”. Nota nu se mai adaugă la generare sau la salvare, iar din descrierile Vinted salvate înainte dispare singură (la afișare, la copiere și la următoarea salvare). Pe eMAG/Trendyol nota rămâne, ca până acum.'},
   {n:852,date:'2026-12-10',text:'Research — „🏷 Lucrează doar pe linkul furnizorului”, cerut direct: „atunci când nu avem 1 sau 2 linkuri — deloc —, să rămână linkul furnizorului și informația de acolo și să lucrăm pe ea; de ceva, putem selecta doar: lucrează pe link furnizor”. La pasul 2 (concurența) e un buton nou: dosarul sare peste pașii 2, 3 și 4 (căutare concurență, verificare, verdict) — apar cu ↷ „sărit” — și trece direct la pasul 5, „Generează anunțul”, din numele, pozele, caracteristicile și descrierea de la furnizor. Avertismentul „Verdictul e Evită” nu mai apare pe aceste dosare (verdictul fără concurență nu are sens), iar în listă butonul „pasul următor” devine „✨ Generează anunț”. Prețul de vânzare îl stabilești tu. Se poate anula oricând cu „↺ Revino la căutarea concurenței”. Alegerea se salvează pe dosar (în setările aplicației, fără migrare).'},
@@ -18371,16 +18372,28 @@ function refreshGallery(projectId){
 function galleryHtml(projectId){
   return`<div class="listing-card" id="gallery-wrap-${projectId}">${galleryInnerHtml(projectId)}</div>`;
 }
-function galleryReferenceCandidates(pr){
+function galleryReferenceCandidates(pr,hidden){
   if(!pr)return[];
   const fromLinks=(pr.links||[]).flatMap(l=>Array.isArray(l.images)?l.images:[]);
-  const all=[pr.cover_image,...fromLinks].filter(u=>typeof u==='string'&&u.startsWith('http'));
+  const hid=new Set(hidden||[]);   // #855: pozele scoase de om (steaguri, logouri, poze goale) nu mai apar
+  const all=[pr.cover_image,...fromLinks].filter(u=>typeof u==='string'&&u.startsWith('http')&&!hid.has(u));
   return[...new Set(all)].slice(0,24);
 }
+// #855: „×” pe o poză din „Fotografii originale produs” — o scoate din listă (și din referințe) pe acest dosar.
+// Doar ascunsă în galerie (gallery_settings.hiddenRefs) — poza rămâne pe linkul din dosar și în „Poze selectate”.
+function galleryHideRef(projectId,url){
+  const g=galleryFor(projectId);
+  const h=new Set(Array.isArray(g.settings.hiddenRefs)?g.settings.hiddenRefs:[]);h.add(url);
+  if(g.refImages.includes(url)){g.refImages=g.refImages.filter(u=>u!==url);saveGalleryRefImages(projectId);}
+  updateGallerySetting(projectId,'hiddenRefs',[...h]);
+  refreshGallery(projectId);
+}
+function galleryUnhideRefs(projectId){updateGallerySetting(projectId,'hiddenRefs',[]);refreshGallery(projectId);toast('Pozele scoase au revenit în listă ✓');}
 function galleryInnerHtml(projectId){
   const g=galleryFor(projectId);
   const pr=researchProjects.find(p=>Number(p.id)===Number(projectId));
-  const candidates=galleryReferenceCandidates(pr);
+  const hiddenRefs=Array.isArray(g.settings&&g.settings.hiddenRefs)?g.settings.hiddenRefs:[];
+  const candidates=galleryReferenceCandidates(pr,hiddenRefs);
   const html=[];
   html.push(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px">
     <div class="sec" style="margin:0;color:var(--acc)">🖼 Galerie AI produs</div>
@@ -18396,13 +18409,13 @@ function galleryInnerHtml(projectId){
   const peopleRefs=new Set(g.dna?.people_ref_urls||[]);
   const peopleBadge=u=>peopleRefs.has(u)?`<span style="position:absolute;bottom:-6px;left:-6px;font-size:18px;background:var(--rd);border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center" title="Detectată o persoană în această poză — exclusă automat din generare">🧑</span>`:'';
   html.push(`<div class="gallery-ref-grid">`);
-  html.push(candidates.map(u=>`<label class="gallery-ref-pick${g.refImages.includes(u)?' on':''}" style="position:relative" title="${g.refImages.includes(u)?'Scoate din referințe':'Folosește ca referință'}"><input type="checkbox" ${g.refImages.includes(u)?'checked':''} onchange="toggleGalleryRefImage(${projectId},${esc(JSON.stringify(u))},this.checked)"><img src="${esc(proxyImg(u))}" onerror="this.src='${esc(u)}'" alt="">${peopleBadge(u)}</label>`).join(''));
+  html.push(candidates.map(u=>`<label class="gallery-ref-pick${g.refImages.includes(u)?' on':''}" style="position:relative" title="${g.refImages.includes(u)?'Scoate din referințe':'Folosește ca referință'}"><input type="checkbox" ${g.refImages.includes(u)?'checked':''} onchange="toggleGalleryRefImage(${projectId},${esc(JSON.stringify(u))},this.checked)"><img src="${esc(proxyImg(u))}" onerror="this.src='${esc(u)}'" alt="">${peopleBadge(u)}<button type="button" class="img-gallery-rm" onclick="event.preventDefault();event.stopPropagation();galleryHideRef(${projectId},${esc(JSON.stringify(u))})" title="Scoate poza — nu are ce căuta în galerie">×</button></label>`).join(''));
   html.push(extraSelected.map(u=>`<div class="gallery-ref-pick on" style="position:relative" title="Adăugată manual"><img src="${esc(proxyImg(u))}" onerror="this.src='${esc(u)}'" alt=""><button type="button" class="img-gallery-rm" onclick="toggleGalleryRefImage(${projectId},${esc(JSON.stringify(u))},false)" title="Elimină din referințe" style="position:absolute;top:-6px;right:-6px">×</button>${peopleBadge(u)}</div>`).join(''));
   html.push(`<div class="gallery-ref-pick gallery-ref-add" onclick="addGalleryRefUrl(${projectId})">+ URL</div>`);
   html.push(`<label class="gallery-ref-pick gallery-ref-add">+ Fișier<input type="file" accept="image/*" style="display:none" onchange="addGalleryRefFile(${projectId},event)"></label>`);
   html.push(`</div>`);
   if(peopleRefs.size)html.push(`<div style="font-size:20px;color:var(--rd);margin-bottom:8px">🧑 ${peopleRefs.size} poză${peopleRefs.size>1?'e':''} cu o persoană detectată — exclusă${peopleRefs.size>1?'e':''} automat din generarea imaginilor (folosită${peopleRefs.size>1?'e':''} doar pentru Visual DNA)</div>`);
-  html.push(`<div style="font-size:21px;color:var(--t3);margin-bottom:20px">${g.refImages.length} imagini selectate ca referință${g.refImages.length&&g.refImages.length<2?' — recomandat minim 2':''}</div>`);
+  html.push(`<div style="font-size:21px;color:var(--t3);margin-bottom:20px">${g.refImages.length} imagini selectate ca referință${g.refImages.length&&g.refImages.length<2?' — recomandat minim 2':''} · × pe o poză o scoate din listă${hiddenRefs.length?` · <a href="#" onclick="event.preventDefault();galleryUnhideRefs(${projectId})">↺ Repune pozele scoase (${hiddenRefs.length})</a>`:''}</div>`);
   html.push(`<div class="sec" style="margin-top:0">Strategie galerie</div>`);
   html.push(`<div class="gallery-settings-row">
     <label>Cadre eMAG / Trendyol<select onchange="updateGallerySetting(${projectId},'count',this.value)">${[5,6,7,8,9,10].map(n=>`<option value="${n}" ${g.settings.count===n?'selected':''}>${n}</option>`).join('')}</select></label>
