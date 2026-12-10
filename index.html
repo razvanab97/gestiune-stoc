@@ -6485,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:854,date:'2026-12-11',text:'„✨ Descriere amplă cu poze” — fiecare poză lângă textul despre același subiect, cerut direct: „pozele din descriere să fie poziționate acolo unde au sens pe baza subiectului — de exemplu poza cu specificații acolo unde se zice de specificații; unde nu avem poză pentru o secțiune, să se pună una generală sau chiar cu alt subiect, dar dacă avem subiectul unei poze, să se asocieze poza în apropiere”. După ce scrie textul, AI se uită la poze (inclusiv cele încărcate de pe PC) și spune ce arată fiecare și lângă ce secțiune are sens: dimensiuni/specificații → detalii tehnice, conținutul cutiei → ce primești, cineva folosind produsul → utilizare/beneficii, poza principală → introducere. Pozele generale umplu secțiunile rămase fără poză (max. 2 poze pe secțiune). Dacă AI nu răspunde, potrivirea se face după rolul cunoscut al pozei (cadrul din galerie sau rolul din anunț). Fiecare poză primește și un text alternativ cu ce arată (bun pentru SEO). Pozele astfel puse rămân pe loc la „🧩 Intercalează pozele” și când adaugi alte poze.'},
   {n:853,date:'2026-12-10',text:'Anunțul Vinted — fără nota despre conținut realizat cu AI, cerut direct: „când facem anunț pentru Vinted, la descriere să nu fie pusă nota de conținut generat cu AI — aici nu avem nevoie”. Nota nu se mai adaugă la generare sau la salvare, iar din descrierile Vinted salvate înainte dispare singură (la afișare, la copiere și la următoarea salvare). Pe eMAG/Trendyol nota rămâne, ca până acum.'},
   {n:852,date:'2026-12-10',text:'Research — „🏷 Lucrează doar pe linkul furnizorului”, cerut direct: „atunci când nu avem 1 sau 2 linkuri — deloc —, să rămână linkul furnizorului și informația de acolo și să lucrăm pe ea; de ceva, putem selecta doar: lucrează pe link furnizor”. La pasul 2 (concurența) e un buton nou: dosarul sare peste pașii 2, 3 și 4 (căutare concurență, verificare, verdict) — apar cu ↷ „sărit” — și trece direct la pasul 5, „Generează anunțul”, din numele, pozele, caracteristicile și descrierea de la furnizor. Avertismentul „Verdictul e Evită” nu mai apare pe aceste dosare (verdictul fără concurență nu are sens), iar în listă butonul „pasul următor” devine „✨ Generează anunț”. Prețul de vânzare îl stabilești tu. Se poate anula oricând cu „↺ Revino la căutarea concurenței”. Alegerea se salvează pe dosar (în setările aplicației, fără migrare).'},
   {n:851,date:'2026-12-10',text:'Galeria AI produs — „📋 Copiază toate” pe fiecare secțiune, cerut direct: „adaugă buton de copiază-le pe toate din secțiunile astea”. Lângă titlul „eMAG / Trendyol” și lângă „📱 Vinted” e acum un buton care copiază deodată prompturile tuturor cadrelor ACTIVE din secțiunea respectivă (cele debifate nu intră), numerotate în ordine: „1. prompt”, „2. prompt”… (cerut: „cu cifre fiecare”). Butonul arată câte cadre copiază. Sfat: în ChatGPT trimite-le pe rând — un cadru pe mesaj, cu pozele de referință atașate — ca fiecare poză să iasă cum trebuie.'},
@@ -17194,13 +17195,60 @@ function richDescImagePool(l){
   return[...new Set(a)].slice(0,7);
 }
 function richDescMd(t){return esc(String(t||'').trim()).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');}
-function richDescAssemble(sections,imgs){
-  const html=sections.map(sc=>{
+// #854: fiecare poză lângă secțiunea despre același subiect (assign[i] = indexul secțiunii sau -1 = generală). Max. 2 poze pe secțiune;
+// pozele generale / fără loc umplu întâi secțiunile rămase fără poză, apoi pe cele cu una. Pur.
+function richDescPlace(nSec,assign){
+  const per=Array.from({length:nSec},()=>[]),loose=[];
+  (assign||[]).forEach((s,i)=>{if(Number.isInteger(s)&&s>=0&&s<nSec&&per[s].length<2)per[s].push(i);else loose.push(i);});
+  for(const i of loose){let k=per.findIndex(x=>!x.length);if(k<0)k=per.findIndex(x=>x.length<2);if(k<0)k=nSec-1;per[k].push(i);}
+  return per;
+}
+// Rezervă fără AI: rolul cunoscut al pozei (cadru din galerie / rol din anunț) → secțiunea al cărei text vorbește despre asta
+const RICH_DESC_TOPICS=[
+  [/specifica|dimension|dimensiun|size|scale|capacity|capacitate|mărime|marime/i,/dimensiun|tehnic|specifica|mărim|marim|material|greutat/i],
+  [/pachet|package|conținut|continut/i,/conțin|contin|pachet|cutie|include|set de|în set|in set/i],
+  [/lifestyle|benefit|usage|emotion|interactiv|utilizare|beneficii|emoție/i,/folos|pentru cine|joac|famil|zi cu zi|benefic|potrivit/i],
+  [/detaliu|detail|features|functional|function|caracteristic|profil|profile|3-quarter/i,/caracteristic|funcți|functi|design|detali|calitat/i],
+  [/care|îngrijire|ingrijire|siguran/i,/îngrijir|ingrijir|siguran|curăț|curat/i]
+];
+function richDescGuess(sections,hints){
+  const txt=sections.map(sc=>[sc.heading,...(sc.paragraphs||[]),...(sc.bullets||[])].join(' '));
+  return(hints||[]).map(h=>{
+    h=String(h||'');if(/impact|hero|principal/i.test(h))return 0;
+    for(const[re,secRe]of RICH_DESC_TOPICS)if(re.test(h)){const k=txt.findIndex((t,i)=>i>0&&secRe.test(sections[i].heading||''));if(k>=0)return k;const k2=txt.findIndex((t,i)=>i>0&&secRe.test(t));return k2>=0?k2:-1;}
+    return-1;
+  });
+}
+function richDescImageHints(l,imgs){
+  const rec=typeof imageRecommendationMap==='function'?imageRecommendationMap(l):{};
+  const g=listingProjectId&&typeof galleryFor==='function'?galleryFor(listingProjectId):null;
+  return imgs.map(u=>{const r=rec[u]||{},f=g&&(g.plan||[]).find(x=>x&&x.url===u);
+    return[f?`cadru din galerie: ${(typeof GALLERY_TYPE_RO!=='undefined'&&GALLERY_TYPE_RO[f.type])||f.type||''} — ${f.title||''}`:'',r.role?`rol: ${r.role}${r.reason?' ('+String(r.reason).slice(0,80)+')':''}`:'',(l.uploaded_images||[]).includes(u)?'poză încărcată de pe PC':''].filter(Boolean).join('; ');});
+}
+const RICH_DESC_MATCH_SCHEMA={type:'object',properties:{poze:{type:'array',items:{type:'object',properties:{index:{type:'number'},subiect:{type:'string',description:'Ce arată poza, 3-8 cuvinte, în română.'},sectiune:{type:'number',description:'Indexul secțiunii al cărei subiect îl arată poza; -1 dacă e o poză generală / nu se potrivește clar cu nicio secțiune.'}},required:['index','subiect','sectiune'],additionalProperties:false}}},required:['poze'],additionalProperties:false};
+// AI se uită la poze și spune ce arată fiecare + secțiunea potrivită. Întoarce {assign,alts} sau null.
+async function richDescMatchImages(sections,imgs,hints){
+  if(!imgs.length)return null;
+  const content=[];
+  imgs.forEach((u,i)=>{content.push({type:'image',source:{type:'url',url:aiSafeImageUrl(u)}});content.push({type:'text',text:`Poza ${i}${hints[i]?' ('+hints[i]+')':''}`});});
+  content.push({type:'text',text:'Secțiunile descrierii:\n'+sections.map((sc,k)=>`${k}: ${sc.heading||''} — ${String((sc.paragraphs||[])[0]||(sc.bullets||[]).join('; ')).slice(0,160)}`).join('\n')+`\n\nPentru FIECARE poză (0-${imgs.length-1}) spune ce arată și lângă ce secțiune are sens: poza cu dimensiuni/specificații la secțiunea despre detalii tehnice, poza cu conținutul cutiei la secțiunea despre ce primești, poza cu cineva folosind produsul la secțiunea despre utilizare/beneficii, poza principală la introducere (0). Dacă poza e generală sau nu se leagă clar de nicio secțiune, pune -1.`});
+  const raw=await callAI([{role:'user',content}],'Potrivești pozele unui produs cu secțiunile descrierii lui, după subiect. Răspunzi doar JSON.',900,'analysis',RICH_DESC_MATCH_SCHEMA,'rich_desc_images');
+  const j=JSON.parse(String(raw).slice(String(raw).indexOf('{'),String(raw).lastIndexOf('}')+1));
+  const assign=imgs.map(()=>-1),alts=imgs.map(()=>'');
+  for(const x of(Array.isArray(j.poze)?j.poze:[])){const i=Number(x.index);if(!(i>=0&&i<imgs.length))continue;const sNo=Number(x.sectiune);assign[i]=Number.isInteger(sNo)&&sNo>=0&&sNo<sections.length?sNo:-1;alts[i]=String(x.subiect||'').slice(0,90);}
+  return{assign,alts};
+}
+function richDescAssemble(sections,imgs,assign,alts){
+  const secHtml=sc=>{
     const ps=(Array.isArray(sc.paragraphs)?sc.paragraphs:[]).filter(Boolean).map(x=>`<p>${richDescMd(x)}</p>`).join('');
     const ul=(Array.isArray(sc.bullets)?sc.bullets:[]).filter(Boolean);
     return(sc.heading?`<h3>${richDescMd(sc.heading)}</h3>`:'')+ps+(ul.length?`<ul>${ul.map(x=>`<li>${richDescMd(x)}</li>`).join('')}</ul>`:'');
-  }).join('');
-  return withDisclaimer(interleaveDescImages(html+imgs.map(u=>`<img src="${esc(u)}" alt="">`).join('')));
+  };
+  if(Array.isArray(assign)&&imgs.length&&sections.length){   // #854: lângă subiect, fixate (data-loc) ca „🧩 Intercalează” să nu le mute
+    const per=richDescPlace(sections.length,assign);
+    return withDisclaimer(sections.map((sc,k)=>secHtml(sc)+per[k].map(i=>`<img src="${esc(imgs[i])}" alt="${esc((alts&&alts[i])||'')}" data-loc="1">`).join('')).join(''));
+  }
+  return withDisclaimer(interleaveDescImages(sections.map(secHtml).join('')+imgs.map(u=>`<img src="${esc(u)}" alt="">`).join('')));
 }
 async function richDescriptionGenerate(btn){
   const l=listingData||listingFactoryData?.listing;if(!l||!l.title){toast('Generează întâi anunțul','err');return;}
@@ -17221,11 +17269,16 @@ Răspunde STRICT JSON: {"sections":[{"heading":"...","paragraphs":["..."],"bulle
     const raw=String(text||'');const j=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));
     const sections=(Array.isArray(j.sections)?j.sections:[]).filter(x=>x&&(x.heading||(x.paragraphs||[]).length)).slice(0,8);
     if(sections.length<3)throw new Error('răspuns AI incomplet');
-    const html=richDescAssemble(sections,imgs);
+    // #854: pozele lângă secțiunea cu același subiect — AI se uită la poze; dacă nu răspunde, după rolul cunoscut al pozei
+    const hints=richDescImageHints(l,imgs);let match=null;
+    if(imgs.length){if(btn)btn.textContent='⏳ Potrivesc pozele cu textul…';try{match=await richDescMatchImages(sections,imgs,hints);}catch(e){console.warn('potrivire poze',e);match=null;}}
+    const assign=match?match.assign:richDescGuess(sections,hints);
+    const html=richDescAssemble(sections,imgs,assign,match&&match.alts);
     const ta=document.getElementById('listing-html-raw');if(ta)ta.value=html;
     l.description_html=html;l.description=html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
     await saveDescriptionEdit();
-    toast(`Descriere amplă ✓ — ${sections.length} secțiuni, ${imgs.length} poze printre ele, ~${l.description.length} caractere`);
+    const onTopic=assign.filter(x=>x>=0).length;
+    toast(`Descriere amplă ✓ — ${sections.length} secțiuni, ${imgs.length} poze (${onTopic} lângă subiectul lor${imgs.length-onTopic?`, ${imgs.length-onTopic} ${imgs.length-onTopic===1?'generală':'generale'} în secțiunile fără poză`:''}), ~${l.description.length} caractere`);
   }catch(e){toast('Nu am putut scrie descrierea: '+(e.message||e),'err');if(btn){btn.disabled=false;btn.textContent='✨ Descriere amplă cu poze';}}
 }
 async function interleaveDescriptionNow(){
@@ -19507,24 +19560,26 @@ function withDisclaimer(html){
 }
 function interleaveDescImages(html){
   // #836: pozele din descriere se pun PRINTRE secțiunile de text, nu grupate la final. Pur, pe text (merge și în Node).
+  // #854: pozele puse lângă subiectul lor (data-loc="1", de „Descriere amplă cu poze”) rămân pe loc; doar celelalte se împart.
   let h=String(html||'');
-  const imgs=[],seen=new Set();
+  const imgs=[],seen=new Set(),locs=[];
   h=h.replace(/<p[^>]*>\s*(<img\b[^>]*>)\s*<\/p>/gi,'$1').replace(/<(?:div|figure)[^>]*>\s*(<img\b[^>]*>)\s*<\/(?:div|figure)>/gi,'$1');
-  h=h.replace(/<img\b[^>]*>/gi,t=>{const m=t.match(/\bsrc=["']([^"']+)["']/i);const k=m?m[1]:t;if(!seen.has(k)){seen.add(k);imgs.push(t);}return'';});
+  h=h.replace(/<img\b[^>]*>/gi,t=>{const m=t.match(/\bsrc=["']([^"']+)["']/i);const k=m?m[1]:t;if(seen.has(k))return'';seen.add(k);if(/\bdata-loc=["']?1\b/i.test(t)){locs.push(t);return'<p data-locimg="'+(locs.length-1)+'"></p>';}imgs.push(t);return'';});
+  const isLoc=b=>/^<p data-locimg="\d+"><\/p>$/.test(b),outB=b=>isLoc(b)?locs[Number(b.match(/\d+/)[0])]:b;
   const blocks=[];const re=/<(h[1-6]|p|ul|ol|table|blockquote|div)\b[^>]*>[\s\S]*?<\/\1>/gi;let m,last=0;
-  while((m=re.exec(h))){const before=h.slice(last,m.index).replace(/<br\s*\/?>/gi,' ').trim();if(before&&before.replace(/<[^>]+>/g,'').trim())blocks.push('<p>'+before+'</p>');if(m[0].replace(/<[^>]+>/g,'').trim())blocks.push(m[0]);last=re.lastIndex;}
+  while((m=re.exec(h))){const before=h.slice(last,m.index).replace(/<br\s*\/?>/gi,' ').trim();if(before&&before.replace(/<[^>]+>/g,'').trim())blocks.push('<p>'+before+'</p>');if(m[0].replace(/<[^>]+>/g,'').trim()||isLoc(m[0]))blocks.push(m[0]);last=re.lastIndex;}
   const tail=h.slice(last).trim();if(tail&&tail.replace(/<[^>]+>/g,'').trim())blocks.push('<p>'+tail+'</p>');
-  if(!imgs.length)return blocks.join('');
+  if(!imgs.length)return blocks.map(outB).join('');
   if(!blocks.length)return imgs.join('');
-  const isHead=b=>/^<h[1-6]\b/i.test(b);
+  const isHead=b=>/^<h[1-6]\b/i.test(b),free=i=>!isHead(blocks[i])&&!isLoc(blocks[i])&&!isLoc(blocks[i+1]);
   // puncte de inserare: după un bloc care NU e titlu și înainte de următorul titlu de secțiune (dacă există) — pozele la final de secțiune
-  const cand=[];for(let i=0;i<blocks.length-1;i++)if(!isHead(blocks[i])&&(isHead(blocks[i+1])||!blocks.some(isHead)))cand.push(i);
-  if(!cand.length)for(let i=0;i<blocks.length-1;i++)if(!isHead(blocks[i]))cand.push(i);
+  const cand=[];for(let i=0;i<blocks.length-1;i++)if(free(i)&&(isHead(blocks[i+1])||!blocks.some(isHead)))cand.push(i);
+  if(!cand.length)for(let i=0;i<blocks.length-1;i++)if(free(i))cand.push(i);
   const pos=new Map();
   if(cand.length){const n=Math.min(imgs.length,cand.length);for(let k=0;k<n;k++){const ci=cand[Math.round(k*(cand.length-1)/Math.max(1,n-1))]??cand[cand.length-1];pos.set(ci,[...(pos.get(ci)||[]),imgs[k]]);}
     const rest=imgs.slice(n);if(rest.length)pos.set(blocks.length-1,[...(pos.get(blocks.length-1)||[]),...rest]);}
   else pos.set(blocks.length-1,imgs);
-  return blocks.map((b,i)=>b+((pos.get(i)||[]).join(''))).join('');
+  return blocks.map((b,i)=>outB(b)+((pos.get(i)||[]).join(''))).join('');
 }
 function extractImagesFromHtml(html){
   return[...String(html||'').matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m=>m[1]).filter(u=>/^https?:\/\//i.test(u));

@@ -13,7 +13,7 @@ const w1=W('<p>a</p><img src="x">');
 eq('nota: la final (după poze), o singură dată, chiar dacă se aplică de mai multe ori',[w1.endsWith('</em></p>'),w1.indexOf('<img')<w1.indexOf('Notă:'),(W(W(w1)+'<p>b</p>').match(/Notă: Descrierea/g)||[]).length,W(W(w1)+'<p>b</p>').endsWith('</em></p>')],[true,true,1,true]);
 eq('descriere goală rămâne goală',W(''),'');
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const A=new Function('esc',cstFrom(src,'LISTING_DISCLAIMER')+['withDisclaimer','interleaveDescImages','richDescMd','richDescAssemble'].map(n=>grabFrom(src,n)).join('\n')+';return{interleaveDescImages,richDescAssemble}')(esc);
+const A=new Function('esc',cstFrom(src,'LISTING_DISCLAIMER')+['withDisclaimer','interleaveDescImages','richDescMd','richDescAssemble','richDescPlace','richDescGuess'].map(n=>grabFrom(src,n)).join('\n')+(src.match(/const RICH_DESC_TOPICS=\[[\s\S]*?\n\];/)||[''])[0]+';return{interleaveDescImages,richDescAssemble,richDescPlace,richDescGuess}')(esc);
 const shape=h=>[...h.matchAll(/<(h3|p|ul|img)\b/gi)].map(m=>m[1].toLowerCase()==='img'?'I':m[1][0].toUpperCase()).join('');
 const I=u=>`<img src="https://x/${u}.jpg">`;
 const r1=shape(A.interleaveDescImages('<p>a</p><p>b</p><p>c</p><p>d</p><p>e</p>'+I(1)+I(2)+I(3)));
@@ -26,5 +26,16 @@ eq('fără poze → textul rămâne',A.interleaveDescImages('<p>a</p><ul><li>x</
 eq('idempotent: a doua rulare nu mai schimbă nimic',(x=>A.interleaveDescImages(x)===x)(A.interleaveDescImages('<p>a</p><p>b</p><p>c</p>'+I(1)+I(2))),true);
 const h=A.richDescAssemble([{heading:'Ce este',paragraphs:['Un **excavator** <b>x</b>']},{heading:'Funcții',paragraphs:['Braț mobil'],bullets:['Lumini','Sunete']},{heading:'Detalii',paragraphs:['21 cm']}],['https://x/1.jpg','https://x/2.jpg']);
 eq('asamblare: titluri, bold din **, HTML-ul din AI escapat, poze printre secțiuni, nota la final',[h.includes('<h3>Ce este</h3>'),h.includes('<strong>excavator</strong>'),h.includes('&lt;b&gt;x&lt;/b&gt;'),/HI/.test(shape(h)),(h.match(/<img/g)||[]).length,h.endsWith('</em></p>')&&h.includes('Notă: Descrierea')],[true,true,true,false,2,true]);
+
+console.log('\n— #854: pozele lângă subiectul lor —');
+const S=[{heading:'Ce este',paragraphs:['Joc educativ']},{heading:'Cum se joacă',paragraphs:['Copilul asociază imagini']},{heading:'Ce primești în cutie',paragraphs:['30 de piese']},{heading:'Detalii tehnice',paragraphs:['Dimensiuni 23 x 17 cm, carton']},{heading:'Pentru cine e potrivit',paragraphs:['3+ ani']}];
+eq('plasare: specificații→detalii tehnice, generale în secțiunile fără poză, max 2/secțiune',A.richDescPlace(5,[3,-1,2,3,3,-1]),[[1],[4],[2],[0,3],[5]]);
+eq('rezervă fără AI: după rolul pozei / cadrul din galerie',A.richDescGuess(S,['rol: impact','cadru din galerie: Dimensiuni — 23 cm','rol: pachet','cadru din galerie: Lifestyle — copil','poză încărcată de pe PC']),[0,3,2,1,-1]);
+const hp=A.richDescAssemble(S,['https://x/spec.jpg','https://x/gen.jpg','https://x/box.jpg'],[3,-1,2],['tabel dimensiuni','copil','cutia']);
+const secOf=(h,u)=>{const i=h.indexOf(u);const hs=[...h.slice(0,i).matchAll(/<h3>([^<]+)<\/h3>/g)];return hs.length?hs[hs.length-1][1]:'';};
+eq('asamblare: fiecare poză în secțiunea ei (specificații la detalii tehnice, cutia la „ce primești”), generala în prima secțiune liberă',[secOf(hp,'spec.jpg'),secOf(hp,'box.jpg'),secOf(hp,'gen.jpg'),hp.includes('alt="tabel dimensiuni" data-loc="1"')],['Detalii tehnice','Ce primești în cutie','Ce este',true]);
+eq('🧩 Intercalează nu mută pozele puse lângă subiect',A.interleaveDescImages(hp.replace(/<p><em>Notă[\s\S]*$/,'')),hp.replace(/<p><em>Notă[\s\S]*$/,''));
+const hp2=A.interleaveDescImages(hp.replace(/<p><em>Notă[\s\S]*$/,'')+I(9));
+eq('o poză nouă adăugată după → pusă într-un loc liber, celelalte rămân pe loc',[secOf(hp2,'spec.jpg'),secOf(hp2,'box.jpg'),(hp2.match(/<img/g)||[]).length,(x=>A.interleaveDescImages(x)===x)(hp2)],['Detalii tehnice','Ce primești în cutie',4,true]);
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');
 process.exit(failed?1:0);

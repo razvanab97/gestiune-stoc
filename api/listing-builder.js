@@ -510,24 +510,26 @@ function withDisclaimer(html){
 // Copie identică a funcției din index.html (Update #836) — ține-le sincronizate (scripts/description-images.test.js le compară).
 function interleaveDescImages(html){
   // #836: pozele din descriere se pun PRINTRE secțiunile de text, nu grupate la final. Pur, pe text (merge și în Node).
+  // #854: pozele puse lângă subiectul lor (data-loc="1", de „Descriere amplă cu poze”) rămân pe loc; doar celelalte se împart.
   let h=String(html||'');
-  const imgs=[],seen=new Set();
+  const imgs=[],seen=new Set(),locs=[];
   h=h.replace(/<p[^>]*>\s*(<img\b[^>]*>)\s*<\/p>/gi,'$1').replace(/<(?:div|figure)[^>]*>\s*(<img\b[^>]*>)\s*<\/(?:div|figure)>/gi,'$1');
-  h=h.replace(/<img\b[^>]*>/gi,t=>{const m=t.match(/\bsrc=["']([^"']+)["']/i);const k=m?m[1]:t;if(!seen.has(k)){seen.add(k);imgs.push(t);}return'';});
+  h=h.replace(/<img\b[^>]*>/gi,t=>{const m=t.match(/\bsrc=["']([^"']+)["']/i);const k=m?m[1]:t;if(seen.has(k))return'';seen.add(k);if(/\bdata-loc=["']?1\b/i.test(t)){locs.push(t);return'<p data-locimg="'+(locs.length-1)+'"></p>';}imgs.push(t);return'';});
+  const isLoc=b=>/^<p data-locimg="\d+"><\/p>$/.test(b),outB=b=>isLoc(b)?locs[Number(b.match(/\d+/)[0])]:b;
   const blocks=[];const re=/<(h[1-6]|p|ul|ol|table|blockquote|div)\b[^>]*>[\s\S]*?<\/\1>/gi;let m,last=0;
-  while((m=re.exec(h))){const before=h.slice(last,m.index).replace(/<br\s*\/?>/gi,' ').trim();if(before&&before.replace(/<[^>]+>/g,'').trim())blocks.push('<p>'+before+'</p>');if(m[0].replace(/<[^>]+>/g,'').trim())blocks.push(m[0]);last=re.lastIndex;}
+  while((m=re.exec(h))){const before=h.slice(last,m.index).replace(/<br\s*\/?>/gi,' ').trim();if(before&&before.replace(/<[^>]+>/g,'').trim())blocks.push('<p>'+before+'</p>');if(m[0].replace(/<[^>]+>/g,'').trim()||isLoc(m[0]))blocks.push(m[0]);last=re.lastIndex;}
   const tail=h.slice(last).trim();if(tail&&tail.replace(/<[^>]+>/g,'').trim())blocks.push('<p>'+tail+'</p>');
-  if(!imgs.length)return blocks.join('');
+  if(!imgs.length)return blocks.map(outB).join('');
   if(!blocks.length)return imgs.join('');
-  const isHead=b=>/^<h[1-6]\b/i.test(b);
+  const isHead=b=>/^<h[1-6]\b/i.test(b),free=i=>!isHead(blocks[i])&&!isLoc(blocks[i])&&!isLoc(blocks[i+1]);
   // puncte de inserare: după un bloc care NU e titlu și înainte de următorul titlu de secțiune (dacă există) — pozele la final de secțiune
-  const cand=[];for(let i=0;i<blocks.length-1;i++)if(!isHead(blocks[i])&&(isHead(blocks[i+1])||!blocks.some(isHead)))cand.push(i);
-  if(!cand.length)for(let i=0;i<blocks.length-1;i++)if(!isHead(blocks[i]))cand.push(i);
+  const cand=[];for(let i=0;i<blocks.length-1;i++)if(free(i)&&(isHead(blocks[i+1])||!blocks.some(isHead)))cand.push(i);
+  if(!cand.length)for(let i=0;i<blocks.length-1;i++)if(free(i))cand.push(i);
   const pos=new Map();
   if(cand.length){const n=Math.min(imgs.length,cand.length);for(let k=0;k<n;k++){const ci=cand[Math.round(k*(cand.length-1)/Math.max(1,n-1))]??cand[cand.length-1];pos.set(ci,[...(pos.get(ci)||[]),imgs[k]]);}
     const rest=imgs.slice(n);if(rest.length)pos.set(blocks.length-1,[...(pos.get(blocks.length-1)||[]),...rest]);}
   else pos.set(blocks.length-1,imgs);
-  return blocks.map((b,i)=>b+((pos.get(i)||[]).join(''))).join('');
+  return blocks.map((b,i)=>outB(b)+((pos.get(i)||[]).join(''))).join('');
 }
 module.exports=async function handler(req,res){
   if(req.method!=='POST')return res.status(405).json({error:'Metodă nepermisă'});
