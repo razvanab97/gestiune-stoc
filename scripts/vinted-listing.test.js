@@ -13,7 +13,7 @@ const proj={links:[{platform:'furnizor',title:'Buldozer metalic, die-cast, galbe
 const fx=A.vintedFacts({title:'Anunț eMAG',bullets:['lumini']},proj);
 eq('sursa = doar furnizorul (nu eMAG, nu anunțul generat, nu rânduri goale)',[fx.length,fx[0].titlu,JSON.stringify(fx).includes('concurent'),JSON.stringify(fx).includes('Anunț eMAG')],[1,'Buldozer metalic, die-cast, galben, 21x8.5x6 cm',false,false]);
 eq('fără furnizor → listă goală (butonul cere linkul)',A.vintedFacts({},{links:[{platform:'emag',title:'x'}]}).length,0);
-eq('Vinted: nota ca ultim paragraf, o singură dată',[A.vintedWithNote(A.vintedWithNote('Vând x.')).split('Notă:').length-1,A.vintedWithNote('Vând x.').endsWith('cu AI.')],[1,true]);
+eq('Vinted: fără nota AI (#853), și scoasă din textele vechi',[A.vintedWithNote('Vând x.'),A.vintedWithNote('Vând x.\n\nNotă: Descrierea și imaginile acestei listări au fost realizate cu AI.')],['Vând x.','Vând x.']);
 const fr=A.galleryVintedFrames(9,['r1']);
 eq('2 cadre Vinted la pozițiile 9-10, tip vinted, fără text',fr.map(f=>[f.position,f.type,f.overlay_bullets.length,f.reference_images.length]),[[9,'vinted',0,1],[10,'vinted',0,1]]);
 const pr=A.galleryVintedPrompt(1,fr[0]);
