@@ -17,10 +17,12 @@ STEP2="""<html><body><h3>Stoc</h3><div class=f><label for=s>Stoc *</label><input
 <h3>Proprietati oferta</h3><div class=f><label>Garantie (luni)</label><input></div>
 <h3>Volumetrie</h3><div class=row><div class=f><label>Lungime (mm)</label><input id=L></div><div class=f><label>Latime (mm)</label><input id=W></div></div>
 <div class=row><div class=f><input placeholder="Inaltime (mm)" id=H></div><div class=f><input placeholder="Greutate (g)" id=G></div></div></body></html>"""
+STEP0="""<html><body><h3>Pret</h3><div class=row><div class=f><label>Pret vanzare *</label><input id=pv></div><div class=f><label>PRP *</label><input id=prp></div></div>
+<div class=hint>Pret vanzare cu TVA: 0.00 RON</div><div class=row><div class=f><label>Validare pret: Prag Minim *</label><input id=pmin></div><div class=f><label>Validare pret: Prag Maxim *</label><input id=pmax></div></div></body></html>"""
 STEP3="""<html><body><h3>Detalii persoana responsabila UE <span>(max. 10)</span></h3><div class=row><input placeholder="Nume" id=rn><input placeholder="E-mail address" id=re><input placeholder="Adresa" id=ra></div>
 <h3>Detalii producator (max. 10)</h3><div class=row><input placeholder="Nume" id=mn><input placeholder="E-mail address" id=me><input placeholder="Adresa" id=ma></div>
 <h3>Informatii de siguranta</h3><div class=f><label>Informatii de siguranta</label><textarea id=sf></textarea></div></body></html>"""
-DATA={"format":"abhomes-emag-fill/1","title":"Excavator","fields":{"stock":"7","handling":"1","restock":"14","warranty":"12","vol":{"l":"210","w":"85","h":"60","g":"350"},
+DATA={"format":"abhomes-emag-fill/1","title":"Excavator","fields":{"price":"126.57","prp":"126.57","pmin":"55.10","pmax":"170.87","stock":"7","handling":"1","restock":"14","warranty":"12","vol":{"l":"210","w":"85","h":"60","g":"350"},
  "resp":{"name":"AB HOMES SRL","email":"contact@exemplu.ro","address":"Str. Exemplu 1, București"},"mfr":{"name":"Producător Test","email":"mfr@exemplu.ro","address":"Adresa producătorului"},
  "safety":"A nu se lăsa la îndemâna copiilor sub 3 ani.","chars":{"6385":{"name":"Scara","value":"1:16","restrictiv":True},"7235":{"name":"Functii","value":"Lumini, Sunete"},"7337":{"name":"Numar roti","value":"4"},"6556":{"name":"Continut pachet","value":"1 excavator"},"6862":{"name":"Lungime","value":"21 cm"}}}}
 failed=0
@@ -38,7 +40,7 @@ async def main():
         await app.goto('http://localhost:8790/index.html'); await app.wait_for_function('typeof sbReady!=="undefined"&&sbReady',timeout=90000)
         code=unquote((await app.evaluate('emgFillBookmarkletHref()'))[len('javascript:'):])
         pg=await ctx.new_page()
-        PAGES={'1':STEP1,'2':STEP2,'3':STEP3}
+        PAGES={'0':STEP0,'1':STEP1,'2':STEP2,'3':STEP3}
         async def serve(r):
             k=r.request.url.rstrip('/').split('/')[-1]; await r.fulfill(status=200,content_type='text/html; charset=utf-8',body=PAGES.get(k,'<html></html>'))
         await pg.route('https://marketplace.emag.test/**',serve)
@@ -46,6 +48,8 @@ async def main():
             k=[k for k,v in PAGES.items() if v==html][0]
             await pg.goto('https://marketplace.emag.test/pas/'+k); await pg.evaluate('t=>navigator.clipboard.writeText(t)',json.dumps(DATA)); await pg.evaluate(code); await pg.wait_for_timeout(400)
             return await pg.inner_text('#__abh_fill')
+        await run(STEP0)
+        eq('pas preț: vânzare, PRP, prag minim/maxim (fără TVA)',[await pg.input_value(x) for x in ['#pv','#prp','#pmin','#pmax']],['126.57','126.57','55.10','170.87'])
         t1=await run(STEP1)
         vals=await pg.eval_on_selector_all('input','e=>e.map(x=>x.value)')
         eq('pas 1 caracteristici: completate după ID; restrictivul (Scara) NU, e la „de ales manual”; Greutate fără valoare rămâne goală',vals,['','Lumini, Sunete','4','1 excavator','21 cm',''])
@@ -64,6 +68,10 @@ async def main():
         await app.evaluate("showSavedProjectListing(39)"); await app.wait_for_selector('#emg-fill-slot .emg-fill',timeout=20000); await app.wait_for_timeout(1500)
         await app.click('#emg-fill-slot button:has-text("Copiază datele pentru formular")'); await app.wait_for_timeout(800)
         d=json.loads(await app.evaluate('navigator.clipboard.readText()'))
+        await app.evaluate("showSavedProjectListing(40)"); await app.wait_for_timeout(1500)
+        await app.click('#emg-fill-slot button:has-text("Copiază datele pentru formular")'); await app.wait_for_timeout(800)
+        d40=json.loads(await app.evaluate('navigator.clipboard.readText()'))
+        eq('Moș Crăciun (#40): volumetrie din etichetele furnizorului (L 150, l 200, Î 450) + preț 126.57',[d40['fields']['vol'],d40['fields']['price']],[{'l':'150','w':'200','h':'450','g':d40['fields']['vol']['g']},'126.57'])
         eq('din aplicație: format + volumetrie în mm + valorile prestabilite',[d['format'],d['fields']['vol']['l'],d['fields']['warranty'],d['fields']['handling'],d['fields']['restock']],['abhomes-emag-fill/1','210','12','1','14'])
         eq('fără erori JS',errs,[])
         await b.close()
