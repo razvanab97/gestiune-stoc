@@ -7,9 +7,9 @@ const grabFn=n=>{let i=src.indexOf('async function '+n+'(');if(i<0)i=src.indexOf
 const grabConst=n=>{const i=src.indexOf('const '+n+'=');if(i<0)throw new Error('lipsește '+n);return src.slice(i,src.indexOf(';\n',i)+2);};
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 
-const fns=['platformLabel','stockqReservedFor','staffStockQty','staffSetStock','stockqParse','stockqBusyProductIds','stockqCandidates','loadStockCheck','saveStockCheck','stockqSnoozed','stockqList','stockqClose','maybeShowStockQ','pollStockQ','renderStockQ','stockqAnswerOther','stockqAnswer','stockqLater','findProdus'];
-const code=grabConst('STOCKQ_KEY')+'let STOCKQ={ask:{},p:{},log:[]},stockqBusy=false,stockqStep="ask",stockqId=null;\n'+fns.map(grabFn).join('\n')+
-  ';return{stockqBusyProductIds,stockqCandidates,maybeShowStockQ,pollStockQ,renderStockQ,stockqAnswer,stockqAnswerOther,stockqLater,get stockqStep(){return stockqStep},set stockqStep(v){stockqStep=v},get stockqId(){return stockqId}}';
+const fns=['platformLabel','stockqReservedFor','staffStockQty','staffSetStock','stockqParse','stockqBusyProductIds','stockqCandidates','loadStockCheck','saveStockCheck','stockqSnoozeRead','stockqSnoozed','stockqList','stockqClose','maybeShowStockQ','pollStockQ','renderStockQ','stockqAnswerOther','stockqAnswer','stockqLater','findProdus'];
+const code=grabConst('STOCKQ_KEY')+grabConst('STOCKQ_LATER_OPTS')+'let STOCKQ={ask:{},p:{},log:[]},stockqBusy=false,stockqStep="ask",stockqId=null;\n'+fns.map(grabFn).join('\n')+
+  ';return{stockqBusyProductIds,stockqCandidates,maybeShowStockQ,pollStockQ,renderStockQ,stockqAnswer,stockqAnswerOther,stockqLater,stockqSnoozed,stockqSnoozeRead,get stockqStep(){return stockqStep},set stockqStep(v){stockqStep=v},get stockqId(){return stockqId}}';
 // partea din Admin (index.html)
 const isrc=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const igrab=n=>{let i=isrc.indexOf('async function '+n+'(');if(i<0)i=isrc.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește în index '+n);let d=0,j=isrc.indexOf('{',isrc.indexOf(')',i));for(let k=j;k<isrc.length;k++){if(isrc[k]==='{')d++;else if(isrc[k]==='}'){d--;if(d===0)return isrc.slice(i,k+1);}}};
@@ -106,6 +106,14 @@ async function main(){
   eq('„Mai târziu” → nu se redeschide în 3 ore',el('stockq-overlay').classList.contains('on'),false);
   await new Promise(r=>setTimeout(r,5));await adm.ssqAsk(2);await api.pollStockQ();
   eq('… dar o întrebare NOUĂ de la Admin se arată oricum',[el('stockq-overlay').classList.contains('on'),api.stockqId],[true,4]);
+  console.log('\n— #461: „Mai târziu” cu durată la alegere —');
+  eq('4 butoane: 10 min · 30 min · 1 oră · 3 ore',(el('stockq-body').innerHTML.match(/stockqLater\((\d+)\)/g)||[]),['stockqLater(10)','stockqLater(30)','stockqLater(60)','stockqLater(180)']);
+  {const t0=Date.now();api.stockqLater(10);const [u,f]=String(ctx.localStorage.getItem('sm6_staff_stockq_snooze')).split('|').map(Number);
+   eq('10 min → amânat ~10 minute, cu mesajul potrivit',[Math.round((u-t0)/60000),f>=t0,toasts[toasts.length-1]],[10,true,'Te întreb din nou peste 10 min']);
+   eq('în cele 10 min nu se redeschide',api.stockqSnoozed(),true);
+   ctx.localStorage.setItem('sm6_staff_stockq_snooze',String(Date.now()-1));eq('după expirare se poate redeschide',api.stockqSnoozed(),false);
+   {const u=Date.now()+3600000;ctx.localStorage.setItem('sm6_staff_stockq_snooze',String(u));const r=api.stockqSnoozeRead();eq('formatul vechi (doar „până”): începutul = până − 3 ore',[r.until,r.from],[u,u-3*3600000]);}
+   api.stockqLater();eq('fără durată → 3 ore, ca înainte',toasts[toasts.length-1],'Te întreb din nou peste 3 ore');}
 
   console.log('\n— Notificări: stoc 0 diferit —');
   {const P2=[{id:1,bought:5,sold:5},{id:2,bought:5,sold:2},{id:3,bought:4,sold:4}],now=Date.now(),t=m=>new Date(now-m*60000).toISOString();

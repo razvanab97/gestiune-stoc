@@ -346,6 +346,7 @@ button{cursor:pointer}
 .stockq-qty-btn:active,.stockq-yn button:active{opacity:.75}
 .stockq-yn button:disabled,.stockq-qty-btn:disabled{opacity:.5}
 .stockq-overlay .msg-modal-min{width:100%}
+.stockq-later{display:flex;gap:8px;align-items:center}.stockq-later span{font-size:16px;color:var(--t3);white-space:nowrap}.stockq-later .msg-modal-min{flex:1;width:auto;margin:0;padding-left:4px;padding-right:4px}
 .stockq-other{display:flex;gap:10px;margin-bottom:14px}
 .stockq-other input{flex:1;min-width:0;padding:14px;border:2px solid var(--b2);border-radius:var(--r2);font-size:22px;font-weight:700;text-align:center}
 .stockq-other .stockq-qty-btn{flex:0 0 96px;min-height:60px;font-size:22px}
@@ -828,6 +829,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:461,date:'11.12.2026',text:'📦 Verificare stoc — „Mai târziu” are acum durate la alegere: 10 min, 30 min, 1 oră sau 3 ore (înainte era doar 3 ore). Apeși durata, iar întrebarea revine după atât. O întrebare nouă de la Admin apare oricum, chiar dacă ai amânat.'},
   {n:460,date:'07.12.2026',text:'🔄 Când Admin schimbă produsul pe o comandă care e deja aici (și o lasă inclusă), comanda arată produsul corect în câteva secunde, fără să mai apeși „↻ Reîncarcă”. Lista nu se mișcă: comanda rămâne pe loc, doar produsul (nume, poză, cantitate) se actualizează, cu mesajul „🔄 Produs actualizat din Admin · #număr”. Dacă tocmai scrii ceva, ecranul se actualizează după ce termini.'},
   {n:459,date:'04.12.2026',text:'🔍 Poza produsului din comandă se deschide acum mare, pe tot ecranul: apeși pe poză, iar dacă produsul are mai multe poze treci de la una la alta cu săgețile ‹ ›, glisând cu degetul stânga/dreapta sau din miniaturile de jos (vezi și „2 / 5” sus). O atingere pe poză o mărește (zoom 2,5×), tragi cu degetul ca s-o muți, încă o atingere revine. „✕ Închide” sau atingerea pe fundal închide; poza la care ai rămas devine poza afișată pe card. Merge la fel la pozele din Stoc/Retur.'},
   {n:458,date:'03.12.2026',text:'⬇ Când mărești poza etichetei AWB (apeși pe miniatură), jos ai acum butonul „⬇ Descarcă AWB”: descarcă eticheta separat, ca PDF de 10 cm lățime, gata de printat. Fereastra are și buton „✕ Închide”.'},
@@ -2817,10 +2819,13 @@ async function saveStockCheck(id,q,before,name){
   if(!upd?.length)await sb('POST','setari_app',{key:STOCKQ_KEY,value:val});
   STOCKQ=cur;
 }
+// #461: „Mai târziu” cu durată la alegere (10 min / 30 min / 1 oră / 3 ore). Valoare: „până|de-la” (formatul vechi = doar „până”, 3 ore).
+const STOCKQ_LATER_OPTS=[[10,'10 min'],[30,'30 min'],[60,'1 oră'],[180,'3 ore']];
+function stockqSnoozeRead(){const v=String(localStorage.getItem(STOCKQ_SNOOZE_KEY)||'');const[u,f]=v.split('|').map(Number);const until=u||0;return{until,from:f||until-STOCKQ_SNOOZE_MS};}
 function stockqSnoozed(){
   try{
-    const until=Number(localStorage.getItem(STOCKQ_SNOOZE_KEY)||0);if(Date.now()>=until)return false;
-    const from=until-STOCKQ_SNOOZE_MS;   // o întrebare pusă de Admin DUPĂ „Mai târziu” se arată oricum
+    const{until,from}=stockqSnoozeRead();if(Date.now()>=until)return false;
+    // o întrebare pusă de Admin DUPĂ „Mai târziu” se arată oricum
     return!Object.values(STOCKQ.ask||{}).some(a=>Date.parse(a&&a.at)>from);
   }catch(e){return false;}
 }
@@ -2859,7 +2864,7 @@ function renderStockQ(){
       <div class="stockq-yn"><button type="button" class="stockq-no" ${dis} onclick="stockqAnswer(0)">✗ Nu</button><button type="button" class="stockq-yes" ${dis} onclick="stockqStep='qty';renderStockQ()">✓ Da</button></div>`;
   box.innerHTML=`${head}${body}
     <div class="stockq-foot">${stockqBusy?'Se salvează…':rest?`Mai sunt ${rest} produse de verificat`:'Ultimul produs de verificat'}</div>
-    <button type="button" class="msg-modal-min" ${dis} onclick="stockqLater()">Mai târziu</button>`;
+    <div class="stockq-later"><span>Mai târziu:</span>${STOCKQ_LATER_OPTS.map(([m,l])=>`<button type="button" class="msg-modal-min" ${dis} onclick="stockqLater(${m})">${l}</button>`).join('')}</div>`;
   ov.classList.add('on');
 }
 function stockqAnswerOther(){
@@ -2880,9 +2885,10 @@ async function stockqAnswer(target){
   if(activeTab==='stock')renderMain();
   renderStockQ();
 }
-function stockqLater(){
-  try{localStorage.setItem(STOCKQ_SNOOZE_KEY,String(Date.now()+STOCKQ_SNOOZE_MS));}catch(e){}
-  stockqClose();showToast('Te întreb din nou peste 3 ore');
+function stockqLater(min){
+  const m=Number(min)>0?Number(min):180,now=Date.now(),lbl=(STOCKQ_LATER_OPTS.find(o=>o[0]===m)||[0,m+' min'])[1];
+  try{localStorage.setItem(STOCKQ_SNOOZE_KEY,(now+m*60000)+'|'+now);}catch(e){}
+  stockqClose();showToast('Te întreb din nou peste '+lbl);
 }
 setInterval(pollStockQ,30000);
 
