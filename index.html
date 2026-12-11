@@ -6485,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:861,date:'2026-12-11',text:'Comenzi Platforme — produsul ales de tine pe o comandă rămâne ales, cerut direct: „dacă eu salvez un produs pe comandă înainte, setez produsul potrivit, să rămână salvat, pentru că s-a întâmplat de multe ori să se reseteze și, când am încărcat AWB-ul, nu mai apărea produsul corect sau deloc”. Cauze: alegerea trăia doar pe linia din previzualizare — (1) potrivirea automată care rulează după traducerea titlului o putea rescrie; (2) când linia era reconstruită (reimport, AWB citit pe o comandă căzută din previzualizare, alt tab Admin care salva ciorna peste cea curentă), alegerea se pierdea. Acum fiecare produs ales manual se salvează în cloud (pe comandă + listare, 45 de zile) și se reaplică singur pe linie la fiecare afișare și chiar înainte ca o comandă să intre în Staff (inclusiv la încărcarea AWB-ului); nicio potrivire automată (traducere, AI, corectarea asocierii pe cod de pe altă comandă) nu o mai schimbă. Alegerea se schimbă doar dacă alegi tu alt produs (sau „fără produs”). Comenzile deja în Staff primesc produsul ca până acum (#857).'},
   {n:860,date:'2026-12-11',text:'Asistent AI — recunoaște din nou produsele din poză, bug raportat direct: „asistentul de ce nu mai recunoaște produsele acum când i le dau?” (poza unui taburet puf alb Teddy, pe care îl avem în stoc → „✨ Produs nou, nimic asemănător în stoc”, cu titlul gol). Cauza: pe o fotografie fără niciun text, AI-ul nu dădea un nume (corect — nu are de unde ști titlul exact), iar căutarea în stoc pornea DOAR de la nume; fără nume nu căuta nimic, deci orice produs ieșea „nou”, fără să compare poza cu stocul. Acum AI-ul spune mereu ce obiect este (ex. „taburet rotund puf alb”) și cu ce cuvinte l-ar căuta un om (taburet, puf, otoman…); căutarea în stoc folosește toate aceste cuvinte, iar comparația vizuală verifică până la 8 produse găsite (înainte 4), folosind poza trimisă chiar dacă nu a fost decupată. Titlul gol se completează cu descrierea din poză, marcată „Descriere din poză”, ca să o poți corecta. În plus, produsele din stoc a căror poză nu se putea citi direct în browser (poze găzduite la furnizor, de ex. Jumbo) erau sărite la comparația vizuală fără niciun semn — acum se trimite adresa reală a pozei.'},
   {n:859,date:'2026-12-11',text:'Numărul de bucăți se actualizează în Staff la fel ca produsul, cerut direct: „și actualizarea numărului de bucăți să fie la fel actualizată”. Conversia set/pachet (ex. „Set 40 umerașe” comandat × 1, produsul din stoc fiind setul de 20 → 2 seturi) se aplica singură doar comenzilor care nu erau încă în Staff; pentru o comandă deja trimisă, Admin doar sugera, iar Staff rămânea cu cantitatea veche (caz real: o comandă Trendyol cu umerașe, 1 set în Staff în loc de 2). Acum conversia SIGURĂ (învățată pentru listarea respectivă sau regulă clară) se aplică și comenzilor deja în Staff — neîmpachetate, cu stocul încă neaplicat, la care nu ai schimbat tu cantitatea — și ajunge singură în Staff, cu prețul și profitul, la următoarea afișare a Comenzilor Platforme (max. o dată pe minut). Pe card apare, ca de obicei, „⇄ conversie automată” cu „↶ anulează conversia” (anularea se salvează și în Staff). Sugestiile nesigure rămân doar sugestii; comenzile împachetate sau cu stocul scăzut nu se ating.'},
   {n:858,date:'2026-12-11',text:'Admin ↔ Staff, aceeași problemă și pe cantitate, cerut direct: „nu doar comanda asta, că e o problemă care persistă”. Am comparat toate comenzile din Comenzi Platforme deja trimise în Staff cu ce e în bază: în afară de produsul lipsă (#857) mai era o diferență — „Set 30 umerașe”, asociat cu setul de 20, arăta 1,5 seturi în Admin și 1 în Staff (angajatul ar fi pus 20 de umerașe în loc de 30). Cauza: schimbarea cantității pe o comandă deja în Staff nu se salva când rândul nu era în memoria paginii (Admin ține ~1.000 din ~2.100 de comenzi) — ieșea fără niciun mesaj; acum rândul se citește din bază. În plus, dacă salvarea unei cantități eșuează (rețea, pagină închisă), la următoarea afișare a Comenzilor Platforme (max. o dată pe minut) se retrimite singură, cu prețul și profitul, iar Staff o preia live — doar pentru cantitățile schimbate în Admin și nesalvate, ca un tab rămas deschis cu o cantitate veche să nu o suprascrie pe cea corectă. Comenzile împachetate sau cu stocul deja scăzut nu se ating.'},
@@ -23586,7 +23587,7 @@ function pcomAutoPackChipHtml(it,idx,cls){
 // neconfirmat, indiferent de scor (omul tot trebuie să apese „✓ Inclus”).
 function pcomRematchAfterTranslate(idx){
   const it=pcImpParsed[idx];
-  if(!it||!it.titluRo||it._committedId||it.viaPnk||it.viaTitle||it.viaCode||it.newProduct)return;
+  if(!it||!it.titluRo||it._committedId||it._manualPick||it.viaPnk||it.viaTitle||it.viaCode||it.newProduct)return;
   const match=findExistingProduct({name:it.titluRo});
   it.produsId=match?match.product.id:null;
   it.score=match?match.score:0;
@@ -25615,6 +25616,7 @@ async function pcomPostWithFallback(row){
 function pcomLineHasAwb(it){return!!(it&&String(it.awb||'').trim());}
 async function commitPcomLine(idx,sendToStaff=true){
   const it=pcImpParsed[idx];if(!it||it._committedId||it._committing||it.amanat)return;
+  if(typeof pcomApplyManualPicks==='function'){await pcomPicksLoad().catch(()=>{});pcomApplyManualPicks([it]);}   // #861: produsul ales de om, chiar dacă linia a fost reconstruită
   if(!it.produsId&&!pcomLineHasAwb(it))return;
   const p=it.produsId?P.find(x=>x.id===it.produsId):null;
   if(it.produsId&&!p)return;
@@ -27462,6 +27464,8 @@ function pcomHealSplitVintedCaptures(){
 }
 function renderPcomImportPreview(){
   const prev=document.getElementById('pcmi-preview');
+  pcomApplyManualPicks(pcImpParsed);   // #861
+  if(!PCOM_PICKS||Date.now()-pcomPicksLoadedAt>30000)pcomPicksLoad().then(()=>{if(pcomApplyManualPicks(pcImpParsed))renderPcomImportPreview();}).catch(()=>{});
   pcomComputeGroups();
   // Import combinat („both") — liniile sunt deja sortate pe platformă (vezi handlePcomImportFile),
   // așa că o simplă schimbare de platformă între grupuri consecutive marchează exact granița dintre
@@ -29972,12 +29976,50 @@ async function pcomPickRecognizeImage(){
     toast(scored.length?`AI a recunoscut „${query}" — alege potrivirea corectă din listă`:`AI a recunoscut „${query}", dar nu am găsit nimic asemănător`,scored.length?undefined:'err');
   }catch(e){toast('Eroare la analiza pozei: '+(e.message||e),'err');}
 }
+// #861 — produsul ales MANUAL pe o comandă rămâne ales (cerut direct: „dacă eu salvez un produs pe comandă înainte, setez produsul potrivit,
+// să rămână salvat — s-a întâmplat de multe ori să se reseteze și, când am încărcat AWB-ul, nu mai apărea produsul corect sau deloc”).
+// Alegerea trăia doar pe linia din previzualizare: potrivirea după traducere o rescria, iar o linie reconstruită (reimport, AWB pe o
+// comandă căzută din previzualizare, alt tab Admin care salvează ciorna peste) o pierdea. Acum fiecare alegere manuală se ține în
+// setari_app.pcom_manual_picks {"platformă|comandă|cod": {p:id, at}} și se reaplică pe linie la fiecare afișare și înainte de scrierea în Staff.
+const PCOM_PICKS_KEY='pcom_manual_picks',PCOM_PICKS_TTL=45*86400000;
+let PCOM_PICKS=null,pcomPicksLoadedAt=0,pcomPicksLoading=null;
+function pcomPickKey(it){const c=String(it&&(it.pnk||it.codProdus||it.titluExtern)||'').trim().toLowerCase();return it&&it.comandaId&&c?`${it.platforma||''}|${it.comandaId}|${c}`:'';}
+function pcomPicksLoad(force){
+  if(pcomPicksLoading)return pcomPicksLoading;
+  if(!force&&PCOM_PICKS&&Date.now()-pcomPicksLoadedAt<30000)return Promise.resolve(PCOM_PICKS);
+  pcomPicksLoading=(async()=>{try{const r=await fetch('/api/settings?key='+PCOM_PICKS_KEY);const d=await r.json();const v=d&&d.value?JSON.parse(d.value):{};PCOM_PICKS={...(v&&typeof v==='object'?v:{}),...(PCOM_PICKS||{})};
+      // ce s-a citit din cloud e mai nou doar dacă are „at” mai mare
+      if(v&&typeof v==='object')Object.keys(v).forEach(k=>{if(!PCOM_PICKS[k]||String(v[k].at||'')>=String(PCOM_PICKS[k].at||''))PCOM_PICKS[k]=v[k];});
+    }catch(e){PCOM_PICKS=PCOM_PICKS||{};}pcomPicksLoadedAt=Date.now();pcomPicksLoading=null;return PCOM_PICKS;})();
+  return pcomPicksLoading;
+}
+async function pcomPickRemember(it,produsId){
+  const k=pcomPickKey(it);if(!k)return;
+  // întâi în memorie (se vede imediat, chiar fără rețea), apoi se îmbină cu cloud-ul (păstrează ce e mai nou) și se scrie
+  PCOM_PICKS=PCOM_PICKS||{};const mine=produsId?{p:produsId,at:new Date().toISOString()}:{p:null,at:new Date().toISOString()};PCOM_PICKS[k]=mine;
+  await pcomPicksLoad(true).catch(()=>{});PCOM_PICKS=PCOM_PICKS||{};PCOM_PICKS[k]=mine;   // „fără produs” = {p:null} cu dată, ca un tab vechi să nu-l readucă
+  const lim=new Date(Date.now()-PCOM_PICKS_TTL).toISOString();Object.keys(PCOM_PICKS).forEach(x=>{if(String(PCOM_PICKS[x].at||'')<lim)delete PCOM_PICKS[x];});
+  try{const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:PCOM_PICKS_KEY,value:JSON.stringify(PCOM_PICKS)})});if(!r.ok)throw new Error('HTTP '+r.status);}
+  catch(e){console.warn('Alegerea produsului nu s-a salvat în cloud:',e);toast('Produsul e ales, dar nu s-a putut salva în cloud — verifică conexiunea','err');}
+}
+// Reaplică alegerile pe liniile NECOMISE (cele comise au produsul în bază — #857/#810). Întoarce câte linii a corectat.
+function pcomApplyManualPicks(lines){
+  if(!PCOM_PICKS)return 0;let n=0;
+  (lines||[]).forEach(it=>{
+    if(!it||it._committedId)return;const k=pcomPickKey(it),m=k&&PCOM_PICKS[k];if(!m||!m.p)return;
+    const p=(typeof P!=='undefined'?P:[]).find(x=>x.id===m.p);if(!p||p.archived)return;
+    if(it.produsId!==m.p){it.produsId=m.p;it.score=1;it.newProduct=false;it.viaPnk=false;it.pnkConflict=null;it._autoPack=null;it.suggestedCantitate=null;n++;}
+    it._manualPick=true;
+  });
+  return n;
+}
 async function pickPcomProduct(id){
   if(pcomPickIdx==null)return;
   const idx=pcomResolvePickLine(pcomPickLine,pcomPickIdx);
   if(idx<0){document.getElementById('pcmi-pickdrop').classList.remove('on');pcomPickIdx=null;pcomPickLine=null;toast('Comanda nu mai e în previzualizare (s-a actualizat între timp) — deschide din nou lista pe ea','err');renderPcomImportPreview();return;}
   const oldProdId=pcImpParsed[idx].produsId||null;
   pcImpParsed[idx].produsId=id||null;
+  pcImpParsed[idx]._manualPick=!!id;pcomPickRemember(pcImpParsed[idx],id||null);   // #861
   pcImpParsed[idx].newProduct=false;
   pcImpParsed[idx].score=1;
   pcImpParsed[idx].viaPnk=false;
@@ -30038,7 +30080,7 @@ async function pcomFixCodeMappingsAfterPick(line,id){
   }
   let moved=0;
   pcImpParsed.forEach(x=>{
-    if(x===line||x._committedId||x.platforma!==pl||x.newProduct)return;
+    if(x===line||x._committedId||x._manualPick||x.platforma!==pl||x.newProduct)return;   // #861: o alegere manuală pe ALTĂ comandă rămâne
     if(![x.pnk,x.pnkEmag].filter(Boolean).map(String).some(c=>codes.includes(c)))return;
     if(x.produsId!==id){x.produsId=id;x.score=1;x.viaPnk=true;moved++;}
     x.pnkConflict=null;
