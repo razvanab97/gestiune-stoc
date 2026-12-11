@@ -15,11 +15,11 @@ const world=({lines,pcom,db,P})=>{
       if(/produs_id=is\.null/.test(p))return db.filter(r=>ids.includes(r.id)&&r.produs_id==null&&!r.anulata).map(r=>({id:r.id,cantitate:r.cantitate,platforma:r.platforma}));
       return db.filter(r=>ids.includes(r.id)&&!r.impachetat&&!r.efecte_aplicate&&!r.anulata).map(r=>({id:r.id,cantitate:r.cantitate}));},
     dbToPcom:r=>({id:r.id,cantitate:r.cantitate,produsId:r.produs_id,efecteAplicate:!!r.efecte_aplicate,platforma:r.platforma}),
-    pcomToRon:v=>v,fmtQty:q=>String(q),renderTable:()=>{},renderToday:()=>{},renderDashboard:()=>{},renderJurnal:()=>{},confirm:()=>true,pcomAdjustAppliedStock:async()=>{},
+    pcomToRon:v=>v,pcomPackPlan:(q,t,pid,l)=>/Set 40/.test(t||'')?{suggested:q*2,auto:true,titlePack:40,productPack:20,sursa:'memorie'}:/Set 30/.test(t||'')?{suggested:q*1.5,auto:false}:null,pcomRescalePriceForQty:(l,q)=>{},fmtQty:q=>String(q),renderTable:()=>{},renderToday:()=>{},renderDashboard:()=>{},renderJurnal:()=>{},confirm:()=>true,pcomAdjustAppliedStock:async()=>{},
     dbPatch:async(p,b)=>{log.patches.push([p,b]);const id=Number((p.match(/id=eq\.(\d+)/)||[])[1]);const r=db.find(x=>x.id===id);if(!r||(/produs_id=is\.null/.test(p)&&r.produs_id!=null))return[];Object.assign(r,b);return[r];},
     pcomSaleFinancials:(p,it)=>({profit:10,marja:25}),renderPcomImportPreview:()=>{log.renders++;},toast:t=>log.toasts.push(t)};
   const names=Object.keys(env);
-  const api=new Function(...names,`let pcomFillProdBusy=false,pcomFillProdAt=0;${grab('pcomFillProdCandidates')}\n${grab('pcomFillMissingProducts')}\n${grab('pcomPersistQtyIfCommitted')};return{run:pcomFillMissingProducts,cand:pcomFillProdCandidates,persist:pcomPersistQtyIfCommitted}`)(...names.map(n=>env[n]));
+  const api=new Function(...names,`let pcomFillProdBusy=false,pcomFillProdAt=0;${grab('pcomFillProdCandidates')}\n${grab('pcomFillMissingProducts')}\n${grab('pcomPersistQtyIfCommitted')}\n${grab('pcomAutoPackLine')};return{run:pcomFillMissingProducts,cand:pcomFillProdCandidates,persist:pcomPersistQtyIfCommitted}`)(...names.map(n=>env[n]));
   return{api,log};
 };
 (async()=>{
@@ -63,6 +63,21 @@ const world=({lines,pcom,db,P})=>{
     const {api,log}=world({lines,pcom:[],db:[],P:[{id:11,name:'X'}]});
     await api.persist(0);
     eq('rând inexistent nici în bază → mesaj de eroare, nu tăcere',log.toasts.some(t=>/NU s-a schimbat în Staff/.test(t)),true);
+  }
+
+  console.log('\n— #859: conversia sigură set/pachet ajunge și în Staff —');
+  {
+    const db=[{id:1,produs_id:11,cantitate:1},{id:2,produs_id:11,cantitate:1},{id:3,produs_id:11,cantitate:1,impachetat:true},{id:4,produs_id:11,cantitate:1}];
+    const L=(id,t,o={})=>({_committedId:id,produsId:11,cantitate:1,cantitateComanda:1,titluExtern:t,comandaId:'C'+id,...o});
+    const lines=[L(1,'Set 40 umerase'),L(2,'Set 30 umerase'),L(3,'Set 40 umerase'),L(4,'Set 40 umerase',{_packReverted:true})];
+    const {api,log}=world({lines,pcom:[],db,P:[{id:11,name:'Set 20 umerașe'}]});
+    await api.run(true);
+    eq('sigură (memorie) → 2 în Admin și în bază, cu „⇄ conversie automată”',[lines[0].cantitate,db[0].cantitate,!!lines[0]._autoPack],[2,2,true]);
+    eq('nesigură → doar sugestie, neatinsă',[lines[1].cantitate,db[1].cantitate],[1,1]);
+    eq('comandă împachetată → nici Admin, nici baza nu se schimbă',[lines[2].cantitate,db[2].cantitate],[1,1]);
+    eq('conversie anulată de om → nu se reface',[lines[3].cantitate,db[3].cantitate],[1,1]);
+    eq('mesajul spune ce s-a schimbat',log.toasts.some(t=>t.includes('#C1 (1 → 2)')),true);
+    eq('a doua rulare: nimic nou',(await api.run(true),log.patches.length),1);
   }
   console.log('\n— Ritm —');
   {

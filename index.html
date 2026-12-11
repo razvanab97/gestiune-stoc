@@ -6485,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:859,date:'2026-12-11',text:'Numărul de bucăți se actualizează în Staff la fel ca produsul, cerut direct: „și actualizarea numărului de bucăți să fie la fel actualizată”. Conversia set/pachet (ex. „Set 40 umerașe” comandat × 1, produsul din stoc fiind setul de 20 → 2 seturi) se aplica singură doar comenzilor care nu erau încă în Staff; pentru o comandă deja trimisă, Admin doar sugera, iar Staff rămânea cu cantitatea veche (caz real: o comandă Trendyol cu umerașe, 1 set în Staff în loc de 2). Acum conversia SIGURĂ (învățată pentru listarea respectivă sau regulă clară) se aplică și comenzilor deja în Staff — neîmpachetate, cu stocul încă neaplicat, la care nu ai schimbat tu cantitatea — și ajunge singură în Staff, cu prețul și profitul, la următoarea afișare a Comenzilor Platforme (max. o dată pe minut). Pe card apare, ca de obicei, „⇄ conversie automată” cu „↶ anulează conversia” (anularea se salvează și în Staff). Sugestiile nesigure rămân doar sugestii; comenzile împachetate sau cu stocul scăzut nu se ating.'},
   {n:858,date:'2026-12-11',text:'Admin ↔ Staff, aceeași problemă și pe cantitate, cerut direct: „nu doar comanda asta, că e o problemă care persistă”. Am comparat toate comenzile din Comenzi Platforme deja trimise în Staff cu ce e în bază: în afară de produsul lipsă (#857) mai era o diferență — „Set 30 umerașe”, asociat cu setul de 20, arăta 1,5 seturi în Admin și 1 în Staff (angajatul ar fi pus 20 de umerașe în loc de 30). Cauza: schimbarea cantității pe o comandă deja în Staff nu se salva când rândul nu era în memoria paginii (Admin ține ~1.000 din ~2.100 de comenzi) — ieșea fără niciun mesaj; acum rândul se citește din bază. În plus, dacă salvarea unei cantități eșuează (rețea, pagină închisă), la următoarea afișare a Comenzilor Platforme (max. o dată pe minut) se retrimite singură, cu prețul și profitul, iar Staff o preia live — doar pentru cantitățile schimbate în Admin și nesalvate, ca un tab rămas deschis cu o cantitate veche să nu o suprascrie pe cea corectă. Comenzile împachetate sau cu stocul deja scăzut nu se ating.'},
   {n:857,date:'2026-12-11',text:'Comenzi Platforme → Staff: produsul recunoscut în Admin ajunge și în Staff, bug raportat direct pe o comandă Trendyol cu bilele lui Newton: „deși aici e și inclus, în Staff nu s-a actualizat”. Comanda intrase în Staff cu AWB, dar fără produs (se vedea cu denumirea de pe site, „produs neasociat în Admin”); produsul a fost recunoscut DUPĂ aceea automat (asociere după PNK, „100% potrivire”), însă baza se completa doar când alegeai produsul de mână. Acum, la fiecare afișare a Comenzilor Platforme (cel mult o dată pe minut), liniile trimise în Staff fără produs primesc produsul recunoscut în Admin, cu profitul estimat; Staff le arată corect în câteva secunde, fără reîncărcare. Se completează doar rândurile încă goale — un produs deja scris nu se schimbă niciodată pe tăcute; stocul nu se atinge (se scade, ca de obicei, la „Aplică import”).'},
   {n:856,date:'2026-12-11',text:'Staff #461 — Verificare stoc: „Mai târziu” cu termen mai scurt, cerut direct: „aici, prin mai târziu, să poți selecta și un termen mai scurt — 10 min, spre exemplu”. Sub întrebare, „Mai târziu:” are 4 butoane: 10 min · 30 min · 1 oră · 3 ore; întrebarea revine pe tabletă după durata aleasă. O întrebare nouă pusă din Admin după amânare apare oricum, ca până acum.'},
@@ -23518,8 +23519,8 @@ function pcomPackAfterManualEdit(it,hadAuto){
 function pcomSuggestQtyForPackMismatch(cantitate,titlu,produsId){const pl=pcomPackPlan(cantitate,titlu,produsId);return pl?pl.suggested:null;}
 // Aplică singură conversia (doar când pl.auto) pe o linie NECOMISĂ, neatinsă de utilizator; păstrează cantitatea comandată și poate fi anulată
 // (pcomRevertAutoPack). Linia ține minte conversia în `_autoPack`, ca să se vadă clar pe card ce s-a schimbat și de ce.
-function pcomAutoPackLine(line){
-  if(!line||!line.produsId||line._committedId||line._packReverted||line._autoPack)return line;
+function pcomAutoPackLine(line,allowCommitted){
+  if(!line||!line.produsId||(line._committedId&&!allowCommitted)||line._packReverted||line._autoPack)return line;
   const pl=pcomPackPlan(line.cantitate,line.titluExtern,line.produsId,line);
   if(!pl||!pl.auto)return line;
   if(!line.cantitateComanda)line.cantitateComanda=line.cantitate;
@@ -26119,7 +26120,7 @@ function pcomFillProdCandidates(lines){
 async function pcomFillMissingProducts(force){
   if(pcomFillProdBusy||!sbReady||typeof pcomApplyInFlight!=='undefined'&&pcomApplyInFlight)return 0;
   if(!force&&Date.now()-pcomFillProdAt<60000)return 0;
-  const cand=pcomFillProdCandidates(pcImpParsed);if(!cand.size&&!pcImpParsed.some(it=>it&&it._committedId&&it._qtyDirty))return 0;
+  const cand=pcomFillProdCandidates(pcImpParsed);if(!cand.size&&!pcImpParsed.some(it=>it&&it._committedId))return 0;
   pcomFillProdBusy=true;pcomFillProdAt=Date.now();let n=0;const done=[];
   try{
     const ids=[...cand.keys()];
@@ -26138,6 +26139,16 @@ async function pcomFillMissingProducts(force){
     // eșuat / a fost întreruptă) se retrimite, doar pe comenzi neîmpachetate, cu stocul încă neaplicat (preț + profit odată cu ea). Doar
     // liniile marcate — un tab rămas deschis cu o cantitate veche nu suprascrie una corectă. Stocul nu se atinge.
     const qd=[];
+    // #859: conversia SIGURĂ set/pachet (pl.auto — învățată sau regulă clară) se aplică și pe comenzile deja în Staff, la fel ca produsul
+    // recunoscut: doar linii neatinse de om (cantitate = cea comandată, neanulată conversia, neamânate), rând neîmpachetat, stoc neaplicat.
+    // Sugestiile nesigure (auto=false) rămân doar sugestii. Linia convertită e marcată _qtyDirty → ajunge în bază mai jos.
+    const pk=pcImpParsed.filter(it=>it&&it._committedId&&it.produsId&&!it.anulata&&!it.amanat&&!it._autoPack&&!it._packReverted&&(Number(it.cantitate)||1)===(Number(it.cantitateComanda)||Number(it.cantitate)||1)&&typeof pcomPackPlan==='function'&&(pcomPackPlan(Number(it.cantitate)||1,it.titluExtern,it.produsId,it)||{}).auto);
+    for(let i=0;i<pk.length;i+=100){
+      const part=pk.slice(i,i+100);
+      const ok=await dbGet(`platforma_comenzi?id=in.(${part.map(it=>it._committedId).join(',')})&impachetat=eq.false&efecte_aplicate=eq.false&anulata=not.is.true&select=id`).catch(()=>[]);
+      const okIds=new Set((ok||[]).map(r=>Number(r.id)));
+      part.forEach(it=>{if(!okIds.has(Number(it._committedId)))return;pcomAutoPackLine(it,true);if(it._autoPack)it._qtyDirty=true;});
+    }
     const com=pcImpParsed.map((it,idx)=>[it,idx]).filter(([it])=>it&&it._committedId&&it._qtyDirty&&!it.anulata&&Number(it.cantitate)>0);
     for(let i=0;i<com.length;i+=100){
       const part=com.slice(i,i+100);
