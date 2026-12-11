@@ -6485,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:858,date:'2026-12-11',text:'Admin ↔ Staff, aceeași problemă și pe cantitate, cerut direct: „nu doar comanda asta, că e o problemă care persistă”. Am comparat toate comenzile din Comenzi Platforme deja trimise în Staff cu ce e în bază: în afară de produsul lipsă (#857) mai era o diferență — „Set 30 umerașe”, asociat cu setul de 20, arăta 1,5 seturi în Admin și 1 în Staff (angajatul ar fi pus 20 de umerașe în loc de 30). Cauza: schimbarea cantității pe o comandă deja în Staff nu se salva când rândul nu era în memoria paginii (Admin ține ~1.000 din ~2.100 de comenzi) — ieșea fără niciun mesaj; acum rândul se citește din bază. În plus, dacă salvarea unei cantități eșuează (rețea, pagină închisă), la următoarea afișare a Comenzilor Platforme (max. o dată pe minut) se retrimite singură, cu prețul și profitul, iar Staff o preia live — doar pentru cantitățile schimbate în Admin și nesalvate, ca un tab rămas deschis cu o cantitate veche să nu o suprascrie pe cea corectă. Comenzile împachetate sau cu stocul deja scăzut nu se ating.'},
   {n:857,date:'2026-12-11',text:'Comenzi Platforme → Staff: produsul recunoscut în Admin ajunge și în Staff, bug raportat direct pe o comandă Trendyol cu bilele lui Newton: „deși aici e și inclus, în Staff nu s-a actualizat”. Comanda intrase în Staff cu AWB, dar fără produs (se vedea cu denumirea de pe site, „produs neasociat în Admin”); produsul a fost recunoscut DUPĂ aceea automat (asociere după PNK, „100% potrivire”), însă baza se completa doar când alegeai produsul de mână. Acum, la fiecare afișare a Comenzilor Platforme (cel mult o dată pe minut), liniile trimise în Staff fără produs primesc produsul recunoscut în Admin, cu profitul estimat; Staff le arată corect în câteva secunde, fără reîncărcare. Se completează doar rândurile încă goale — un produs deja scris nu se schimbă niciodată pe tăcute; stocul nu se atinge (se scade, ca de obicei, la „Aplică import”).'},
   {n:856,date:'2026-12-11',text:'Staff #461 — Verificare stoc: „Mai târziu” cu termen mai scurt, cerut direct: „aici, prin mai târziu, să poți selecta și un termen mai scurt — 10 min, spre exemplu”. Sub întrebare, „Mai târziu:” are 4 butoane: 10 min · 30 min · 1 oră · 3 ore; întrebarea revine pe tabletă după durata aleasă. O întrebare nouă pusă din Admin după amânare apare oricum, ca până acum.'},
   {n:855,date:'2026-12-11',text:'Galerie AI produs — pozele care n-au ce căuta se pot scoate, cerut direct: „să putem șterge aici pozele care nu au ce căuta în galerie”. La „Fotografii originale produs”, fiecare poză are acum un × în colț: o scoate din listă (și din referințele selectate) pentru acest dosar — steaguri, logouri, certificate, pătrate goale. Locul ei îl poate lua o altă poză din dosar. Poza nu se șterge din dosar: rămâne pe link și în „Poze selectate”; dacă ai scos greșit, „↺ Repune pozele scoase (N)” sub listă le aduce înapoi.'},
@@ -25060,8 +25061,14 @@ function pcomOpenAddProductForLine(idx){
 async function pcomPersistQtyIfCommitted(idx){
   const it=pcImpParsed[idx];
   if(!it._committedId)return;
-  const row=pcomRowById(it._committedId);
-  if(!row)return;
+  it._qtyDirty=true;   // #858: rămâne marcată până când baza chiar are cantitatea — sincronizarea din fundal o reîncearcă
+  let row=pcomRowById(it._committedId);
+  // #857 — bug real (comanda 11929138123, „Set 30 umerașe” → 1,5 × set de 20): rândul nu era în PCOM (memoria ține ~1.000 din ~2.100) →
+  // funcția ieșea TĂCUT: Admin arăta 1,5, Staff rămânea pe 1. Ca la #810 (produsul), rândul se citește din bază când lipsește din memorie.
+  if(!row){
+    try{const r=await dbGet(`platforma_comenzi?id=eq.${it._committedId}&select=*`);if(r&&r[0]){row=dbToPcom(r[0]);PCOM.push(row);}}catch(e){console.warn('Rândul comenzii nu s-a putut citi:',e);}
+    if(!row){toast('Nu găsesc comanda în bază — cantitatea NU s-a schimbat în Staff. Reîncarcă pagina și încearcă din nou.','err');return;}
+  }
   const delta=Math.round(((Number(it.cantitate)||0)-(Number(row.cantitate)||0))*100)/100;
   const revert=()=>{it.cantitate=row.cantitate;renderPcomImportPreview();};
   const appliedProd=row.efecteAplicate&&delta?P.find(x=>x.id===row.produsId):null;
@@ -25084,6 +25091,7 @@ async function pcomPersistQtyIfCommitted(idx){
       patch.marja_estimata=fin.marja;
     }
     await dbPatch(`platforma_comenzi?id=eq.${it._committedId}`,patch);
+    delete it._qtyDirty;
     row.cantitate=it.cantitate;row.pretFaraTva=it.pretFaraTva;row.pretTotalCuTva=it.pretTotalCuTva;
     if(patch.pret_total_cu_tva_ron!==undefined)row.pretTotalCuTvaRon=patch.pret_total_cu_tva_ron;
     if(patch.profit_estimat!==undefined){row.profitEstimat=patch.profit_estimat;row.marjaEstimata=patch.marja_estimata;}
@@ -26111,11 +26119,11 @@ function pcomFillProdCandidates(lines){
 async function pcomFillMissingProducts(force){
   if(pcomFillProdBusy||!sbReady||typeof pcomApplyInFlight!=='undefined'&&pcomApplyInFlight)return 0;
   if(!force&&Date.now()-pcomFillProdAt<60000)return 0;
-  const cand=pcomFillProdCandidates(pcImpParsed);if(!cand.size)return 0;
+  const cand=pcomFillProdCandidates(pcImpParsed);if(!cand.size&&!pcImpParsed.some(it=>it&&it._committedId&&it._qtyDirty))return 0;
   pcomFillProdBusy=true;pcomFillProdAt=Date.now();let n=0;const done=[];
   try{
     const ids=[...cand.keys()];
-    for(let i=0;i<ids.length;i+=100){
+    for(let i=0;i<ids.length&&ids.length;i+=100){
       const part=ids.slice(i,i+100);
       const empty=await dbGet(`platforma_comenzi?id=in.(${part.join(',')})&produs_id=is.null&anulata=not.is.true&select=id,cantitate,platforma`).catch(()=>[]);
       for(const r of(empty||[])){
@@ -26126,7 +26134,20 @@ async function pcomFillMissingProducts(force){
         if(Array.isArray(upd)&&upd.length){n++;done.push(`#${it.comandaId||r.id}`);const row=pcomRowById(r.id);if(row){row.produsId=p.id;row.produsNume=p.name;}}
       }
     }
-    if(n){renderPcomImportPreview();toast(`🔗 Produs completat în Staff pentru ${n===1?'comanda':n+' comenzi:'} ${done.slice(0,4).join(', ')}${done.length>4?'…':''}`);}
+    // Cantitatea: Staff NU modifică cantități — sursa e Admin. O cantitate schimbată în Admin care N-A ajuns în bază (_qtyDirty: salvarea a
+    // eșuat / a fost întreruptă) se retrimite, doar pe comenzi neîmpachetate, cu stocul încă neaplicat (preț + profit odată cu ea). Doar
+    // liniile marcate — un tab rămas deschis cu o cantitate veche nu suprascrie una corectă. Stocul nu se atinge.
+    const qd=[];
+    const com=pcImpParsed.map((it,idx)=>[it,idx]).filter(([it])=>it&&it._committedId&&it._qtyDirty&&!it.anulata&&Number(it.cantitate)>0);
+    for(let i=0;i<com.length;i+=100){
+      const part=com.slice(i,i+100);
+      const rows=await dbGet(`platforma_comenzi?id=in.(${part.map(([it])=>it._committedId).join(',')})&impachetat=eq.false&efecte_aplicate=eq.false&anulata=not.is.true&select=id,cantitate`).catch(()=>[]);
+      const byId=new Map((rows||[]).map(r=>[Number(r.id),r]));
+      for(const[it,idx]of part){const r=byId.get(Number(it._committedId));if(r&&Math.abs((Number(r.cantitate)||0)-Number(it.cantitate))<=0.001){delete it._qtyDirty;continue;}if(r&&Math.abs((Number(r.cantitate)||0)-Number(it.cantitate))>0.001){
+        const mem=pcomRowById(it._committedId);if(mem)mem.cantitate=Number(r.cantitate);   // memoria poate fi veche — calculul diferenței pornește din bază
+        const before=Number(r.cantitate);await pcomPersistQtyIfCommitted(idx);qd.push(`#${it.comandaId||r.id} (${fmtQty(before)} → ${fmtQty(it.cantitate)})`);}}
+    }
+    if(n||qd.length){renderPcomImportPreview();toast([n?`🔗 Produs completat în Staff pentru ${n===1?'comanda':n+' comenzi:'} ${done.slice(0,4).join(', ')}${done.length>4?'…':''}`:'',qd.length?`🔢 Cantitate pusă la zi în Staff: ${qd.slice(0,4).join(', ')}${qd.length>4?'…':''}`:''].filter(Boolean).join(' · '));}
   }catch(e){console.warn('Completare produs pe comenzile din Staff:',e);}
   finally{pcomFillProdBusy=false;}
   return n;
