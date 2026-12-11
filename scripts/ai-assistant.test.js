@@ -99,7 +99,7 @@ console.log('\n— Cardul de produs v2 —');
 console.log('\n— Legături în cod —');
 eq('crearea trece prin saveProd (verificare SKU duplicat, poză, istoric stoc)',/async function aiChatConfirmCreate[\s\S]{0,900}await saveProd\(\)/.test(src),true);
 eq('fluxul de chat sare peste clasificare pe scurtătură',/const intent=fastCreate\?\{tip:'creeaza_produs'/.test(src),true);
-eq('codul identic oprește comparația vizuală (un apel AI mai puțin)',/if\(pozaProdus&&!codMatch\)/.test(src),true);
+eq('codul identic oprește comparația vizuală (un apel AI mai puțin)',/if\(pozaCmp&&!codMatch\)/.test(src),true);
 eq('#805: pop-up-ul are aceeași căutare instant + acțiuni (id-uri separate de tab)',/id="aiq-search-popup"[\s\S]{0,300}aiQuickSearchDebounced\('popup'\)/.test(src)&&/id="aiq-results-popup"/.test(src)&&/aiChatCreateFromScreenshot\('popup'\)" title="Creează produs nou/.test(src),true);
 eq('#805: căutarea alege caseta după sursă (tab / pop-up)',/function aiQuickSearch\(source\)\{\s*const sfx=source==='popup'\?'-popup':''/.test(src),true);
 eq('schema extragerii cere categorieNoua + motivCategorie',/categorieNoua:\{type:\['string','null'\]\},motivCategorie/.test(src),true);
