@@ -6485,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:865,date:'2026-12-12',text:'Anunț Vinted — „↻ Regenerează” scrie acum o variantă COMPLET diferită (titlu + descriere), cerut direct: „când regenerez descrierea și titlul de la Vinted, să arate complet diferit față de prima variantă”. AI primește variantele anterioare (ultimele 3) ca „interzise”: titlul cu altă ordine a cuvintelor și alte formulări, descrierea cu alt început, altă structură, alte fraze și altă încheiere. Fiecare variantă are și un alt unghi de scriere, ales la întâmplare (mică poveste din viața de zi cu zi, detaliul care impresionează, pentru cadou, scurt și direct, întrebare către cumpărător, aspect și finisaj) — niciodată același ca data trecută. Dacă textul iese totuși prea asemănător, aplicația mai cere o dată, automat. Faptele rămân exact cele de la furnizor (nimic inventat), doar scrierea se schimbă. Titlul se regenerează și el de fiecare dată (dacă iese aproape la fel ca înainte, se cere din nou). Tot textul Vinted e acum FĂRĂ diacritice (ă/â→a, î→i, ș→s, ț→t, cerut direct) — și cel generat, și cel salvat de tine, și cele deja salvate (afișate și copiate fără diacritice).'},
   {n:864,date:'2026-12-11',text:'Research — linkul de furnizor nu mai apare de 2 ori, cerut direct: „de ce se pun 2 linkuri aici când e același furnizor și ar trebui să fie doar 1”. Cauza: citirea paginii furnizorului durează câteva secunde, iar între timp butonul „📥 Preia datele de la furnizor” / „+ Adaugă” rămânea apăsabil și câmpul nu se golea — un al doilea clic trimitea același link încă o dată, iar serverul verifica dublura doar înainte de citire, nu și înainte de salvare (ambele cereri vedeau „nu există încă”). Acum butonul se blochează („⏳ Citesc…”) până vine răspunsul, un clic în plus e ignorat, iar serverul mai verifică o dată chiar înainte de salvare, deci nici din alte locuri nu mai poate intra același link de 2 ori în dosar. Dublurile existente au fost curățate: la mașinuța SUV albă rândul gol (cel cu „Pagina nu s-a putut citi automat”) a fost șters; la mașinuța coupe roșie cele 2 rânduri au fost unite într-unul (titlul corectat de tine + pozele de pe site).'},
   {n:863,date:'2026-12-11',text:'Galerie AI — încă 2 cadre Vinted (4 în total), cerut direct: „la Vinted mai fă încă 2 prompturi, dar să fie naturale, să respecte algoritmul Vinted, să putem vinde produsul fără probleme”. Vinted cere poze proprii ale articolului real și recomandă mai multe unghiuri și detalii, ca cumpărătorul să vadă starea reală. Noi: (3) „Vinted — detaliu de aproape”: cel mai important detaliu (material, finisaj, marcaj, mecanism), de aproape, la lumina zilei; (4) „Vinted — altă parte / ce primești”: produsul întors (spate/lateral) pe un scaun, comodă sau raft, cu accesoriile / ambalajul incluse lângă el — doar ce vine efectiv cu produsul. Ca și primele două: poză de telefon verticală, lumină de la fereastră, casă reală, fără studio, fără text, fără oameni, produsul identic cu pozele reale (promptul interzice să se adauge accesorii sau ambalaje care nu există). Planurile noi au 8 + 4 cadre; la planurile existente apare „+ Adaugă cadrele Vinted lipsă (2)” — se adaugă doar cele care lipsesc, fără să refaci planul. Merg și cu „📋 1–4” / „Copiază toate”.'},
   {n:862,date:'2026-12-11',text:'Galerie AI — prompturile pentru ChatGPT refăcute + copiere câte 4, cerut direct: „verifică din nou prompturile, că unele mai dau erori, și vreau să arate diferit, totul frumos pus la punct, premium și futurist; să poți copia și câte 4 prompturi”. (1) Promptul copiat („📋 Copiază prompt”, „Copiază toate”) e acum o fișă curată, cu secțiuni: GOAL · THE PRODUCT (identic cu pozele de referință) · SCENE (o singură scenă) · PEOPLE · BRAND · TEXT ON THE IMAGE · STYLE · AVOID, cu 35–40% mai scurtă. Am scos ce putea da erori sau rezultate slabe: două scene diferite în același prompt (scena cadrului + o „idee de scenă” de categorie), contradicțiile („fără portocaliu” vs logoul cu acoperiș portocaliu — logoul își păstrează culorile; „fără strălucire” vs „strălucire violet”), textul de umplutură și frazele în română amestecate printre cele în engleză (pozițiile textelor sunt acum în engleză, textele de pe poză rămân exact în română). Brandul e formulat ca etichetă proprie (private label: „acest produs se vinde sub marca AB HOMES®”), nu ca „înlocuiește logoul producătorului / al oricărei firme” — formulare pe care ChatGPT o refuză uneori. Stil: premium, minimalist, futurist — lumină de studio high-end, mult spațiu liber, font geometric fin, violetul brandului doar în accente subțiri, capsule „frosted glass”. Generarea automată din aplicație nu se schimbă. (2) Lângă „Copiază toate” sunt butoane „📋 1–4” și „📋 5–8” (la ambele secțiuni, când sunt peste 4 cadre), cu numerotarea din secțiune.'},
@@ -17438,10 +17439,12 @@ function vintedFacts(l,proj){
   return sup.map(x=>({titlu:String(x.title||''),descriere:String(x.description||'').slice(0,2500),specificatii:x.specs&&typeof x.specs==='object'?x.specs:{},cod:x.product_code||''}));
 }
 // Curățare la ieșire: Vinted nu permite trimiterea în afara platformei — scoatem linkuri, emailuri, telefoane.
+// #865: pe Vinted fără diacritice (cerut direct) — ă/â→a, î→i, ș/ş→s, ț/ţ→t; restul textului neatins
+function vintedNoDia(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC');}
 function vintedSanitize(t){
   t=String(t||'').split('\n').filter(x=>!/^\s*(#[\p{L}\p{N}_-]+[\s,]*)+$/u.test(x)).join('\n').replace(/(^|\s)#[\p{L}\p{N}_-]+/gu,'$1').replace(/\s*,?\s*aici pe vinted/gi,'').replace(/[ \t]+$/gm,'');   // #837: fără hashtag-uri, fără „aici pe Vinted”
   const bad=/https?:\/\/\S+|www\.\S+|\S+@\S+\.\S+|(?:\+?40|0)\s?7\d{2}[\s.-]?\d{3}[\s.-]?\d{3}|whats\s?app|telegram|instagram|facebook/i;
-  return String(t||'').split('\n').map(line=>line.split(/(?<=[.!?])\s+/).filter(x=>!bad.test(x)).join(' ').trim()).filter((x,i,a)=>x||(i>0&&a[i-1])).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  return vintedNoDia(String(t||'').split('\n').map(line=>line.split(/(?<=[.!?])\s+/).filter(x=>!bad.test(x)).join(' ').trim()).filter((x,i,a)=>x||(i>0&&a[i-1])).join('\n').replace(/\n{3,}/g,'\n\n').trim());
 }
 function vintedSectionHtml(l){
   if(!l||!l.title)return'';
@@ -17449,8 +17452,8 @@ function vintedSectionHtml(l){
   return`<div class="vinted-card"><div class="vinted-head"><strong>🛍 Anunț Vinted</strong><span>titlu + descriere scrise cald, ca de la om la om — doar din informația de la furnizor (pasul 1 al dosarului)</span></div>
     <div class="vinted-row"><label>Stare<select id="vinted-cond">${VINTED_CONDITIONS.map(c=>`<option ${c===cond?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
       <button type="button" class="btn btn-sm btn-acc" id="vinted-gen-btn" onclick="vintedGenerate()">${v.title?'↻ Regenerează':'✨ Generează titlu + descriere Vinted'}</button></div>
-    ${v.title?`<label class="vinted-f"><span>Titlu <i id="vinted-title-n">${v.title.length}</i> caractere</span><div class="vinted-inl"><input id="vinted-title" value="${esc(v.title)}" oninput="document.getElementById('vinted-title-n').textContent=this.value.length"><button type="button" class="btn btn-sm" onclick="rsxCopy(document.getElementById('vinted-title').value,this)">Copiază</button></div></label>
-      <label class="vinted-f"><span>Descriere</span><textarea id="vinted-desc" rows="10">${esc(vintedWithNote(v.description||''))}</textarea></label>
+    ${v.title?`<label class="vinted-f"><span>Titlu <i id="vinted-title-n">${v.title.length}</i> caractere</span><div class="vinted-inl"><input id="vinted-title" value="${esc(vintedNoDia(v.title))}" oninput="document.getElementById('vinted-title-n').textContent=this.value.length"><button type="button" class="btn btn-sm" onclick="rsxCopy(document.getElementById('vinted-title').value,this)">Copiază</button></div></label>
+      <label class="vinted-f"><span>Descriere</span><textarea id="vinted-desc" rows="10">${esc(vintedNoDia(vintedWithNote(v.description||'')))}</textarea></label>
       <div class="vinted-row"><button type="button" class="btn btn-sm" onclick="rsxCopy(document.getElementById('vinted-desc').value,this)">Copiază descrierea</button><button type="button" class="btn btn-sm" onclick="vintedSave()">💾 Salvează modificările</button><span class="vinted-hint">Pe Vinted: Brand = AB HOMES (dacă există în listă), stare = „${esc(cond)}”. Pozele: cadrele 📱 Vinted din galerie — Vinted cere poze proprii ale produsului real.</span></div>`:''}
   </div>`;
 }
@@ -17460,6 +17463,19 @@ async function vintedPersist(l){
   await apiJson('/api/research-projects',{action:'save_listing',project_id:listingProjectId,status:proj?.listing_status||'generat',listing:l},30000);
   if(proj)proj.listing=l;
 }
+// #865: „↻ Regenerează” = variantă COMPLET diferită (cerut direct): AI primește variantele anterioare (max 3, `l.vinted.prev`) ca interzise,
+// plus un unghi de scriere ales la întâmplare, diferit de cel folosit ultima dată; dacă iese tot prea asemănător (cuvinte comune), mai încearcă o dată.
+const VINTED_ANGLES=[
+  {k:'poveste',t:'începe cu o mică poveste / situație din viața de zi cu zi în care obiectul e util sau bucură (fără să inventezi fapte despre produs)'},
+  {k:'detalii',t:'începe direct cu ce te-a impresionat la obiect (un detaliu concret de la furnizor), apoi restul'},
+  {k:'cadou',t:'scrie-o ca pentru cineva care caută un cadou: pentru cine e potrivit și de ce, cu detaliile furnizorului integrate'},
+  {k:'scurt',t:'stil scurt și direct, prietenos: fraze scurte, o mini-listă de 3 rânduri cu detaliile, apoi o încheiere caldă'},
+  {k:'intrebare',t:'începe cu o întrebare către cumpărător (ex. „Cauți…?”), apoi prezintă obiectul firesc'},
+  {k:'colectie',t:'pune accentul pe cum arată și pe senzația obiectului (aspect, finisaj, material), ca pentru cineva atent la detalii'}
+];
+function vintedWords(t){return new Set(String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>3));}
+function vintedSimilar(a,b){const A=vintedWords(a),B=vintedWords(b);if(!A.size||!B.size)return 0;let n=0;A.forEach(w=>{if(B.has(w))n++;});return n/Math.min(A.size,B.size);}
+function vintedPickAngle(lastKey,rnd){const pool=VINTED_ANGLES.filter(a=>a.k!==lastKey);return pool[Math.floor((rnd==null?Math.random():rnd)*pool.length)%pool.length];}
 async function vintedGenerate(){
   const l=listingData;if(!l||!l.title){toast('Generează întâi anunțul','err');return;}
   const proj=listingProjectId?researchProjects.find(p=>Number(p.id)===Number(listingProjectId)):null;
@@ -17468,24 +17484,43 @@ async function vintedGenerate(){
   try{
     const facts=vintedFacts(l,proj);
     if(!facts.length)throw new Error('dosarul nu are date de la furnizor — adaugă linkul produsului de la furnizor (pasul 1) sau completează-l cu ✏️');
+    const prevAll=[...(l.vinted&&l.vinted.title?[{title:l.vinted.title,description:l.vinted.description}]:[]),...((l.vinted&&l.vinted.prev)||[])].slice(0,3);
+    const angle=vintedPickAngle(l.vinted&&l.vinted.angle);
+    const regen=prevAll.length?`
+REGENERARE — varianta nouă trebuie să arate COMPLET DIFERIT de variantele anterioare de mai jos (cumpărătorul nu trebuie să recunoască textul):
+${prevAll.map((x,i)=>`Varianta ${i+1}: TITLU „${x.title}” — DESCRIERE „${String(x.description||'').slice(0,700)}”`).join('\n')}
+- titlu: altă ordine a cuvintelor și alte formulări (sinonime firești), alt început; aceleași fapte, dar NU aceeași construcție;
+- descriere: alt început (nu „${String(prevAll[0].description||'').split(/\s+/).slice(0,2).join(' ')}…”), altă structură și alte fraze — nicio propoziție copiată sau doar ușor reformulată, altă încheiere;
+- unghiul acestei variante: ${angle.t}.
+Faptele rămân EXACT cele de la furnizor — se schimbă doar cum e scris.`:`
+Unghiul textului: ${angle.t}.`;
     const prompt=`Scrii un anunț pentru Vinted România (platformă de vânzare între persoane). SINGURA sursă este informația de la furnizor de mai jos — titlul și descrierea trebuie să spună 1 la 1 ce scrie acolo: aceleași caracteristici, aceleași dimensiuni, același material, același conținut. Nu adăuga nimic din altă parte, nu inventa nimic (nicio cifră, funcție, material, accesoriu, vârstă); ce nu apare la furnizor nu se menționează.
 Informația de la furnizor (JSON): ${JSON.stringify(facts)}
 Stare: ${cond}
 
-TITLU (max 70 caractere): pornește de la titlul furnizorului — aceleași cuvinte-cheie (tipul produsului, trăsătura principală, culoarea, dimensiunea dacă e în titlu), doar scurtat și scris firesc în română. Fără nume de brand (nici al furnizorului, nici altul), fără majuscule continue, fără emoji, fără „super/wow/top”.
-DESCRIERE (450-900 caractere, română cu diacritice): scrisă de un om, cald și prietenos, ca și cum i-ai povesti unui prieten despre obiect — 2-3 paragrafe scurte, fraze firești, variate, fără stil de reclamă și fără listă seacă de specificații. Începe natural (ex. „Vând…”, „Am de dat…”), spune starea („${cond}”) într-un mod firesc, povestește ce este și ce are, cu detaliile furnizorului integrate în text (dimensiunile, materialul etc. pot apărea într-o frază sau, dacă sunt multe, într-o mini-listă de max. 3-4 rânduri). Încheie cald, cu „Îmi poți scrie dacă ai întrebări.” sau o variantă la fel de simplă și prietenoasă.
+TITLU (max 70 caractere, FĂRĂ diacritice): pornește de la titlul furnizorului — aceleași cuvinte-cheie (tipul produsului, trăsătura principală, culoarea, dimensiunea dacă e în titlu), doar scurtat și scris firesc în română. Fără nume de brand (nici al furnizorului, nici altul), fără majuscule continue, fără emoji, fără „super/wow/top”.
+DESCRIERE (450-900 caractere, română FĂRĂ diacritice — scrie a, i, s, t în loc de ă, â, î, ș, ț): scrisă de un om, cald și prietenos, ca și cum i-ai povesti unui prieten despre obiect — 2-3 paragrafe scurte, fraze firești, variate, fără stil de reclamă și fără listă seacă de specificații. Începe natural (ex. „Vând…”, „Am de dat…”), spune starea („${cond}”) într-un mod firesc, povestește ce este și ce are, cu detaliile furnizorului integrate în text (dimensiunile, materialul etc. pot apărea într-o frază sau, dacă sunt multe, într-o mini-listă de max. 3-4 rânduri). Încheie cald, cu „Îmi poți scrie dacă ai întrebări.” sau o variantă la fel de simplă și prietenoasă.
 INTERZIS: hashtag-uri (#), „aici pe Vinted”, linkuri, telefon, email, trimitere în afara Vinted, nume de branduri, promisiuni de garanție/livrare, superlative goale.
+${regen}
 Răspunde STRICT JSON: {"title":"...","description":"..."}`;
-    const text=await callAI([{role:'user',content:prompt}],null,900,'simple');
-    const j=JSON.parse(String(text||'').slice(String(text||'').indexOf('{'),String(text||'').lastIndexOf('}')+1));
-    let title=vintedSanitize(j.title).replace(/\s+/g,' ').replace(/\bAB HOMES\b/gi,'').trim();
-    if(title.length>80)title=title.slice(0,80).replace(/\s+\S*$/,'');
-    const description=vintedWithNote(vintedSanitize(j.description));
+    const ask=async extra=>{
+      const text=await callAI([{role:'user',content:prompt+(extra||'')}],null,1100,'simple');
+      const j=JSON.parse(String(text||'').slice(String(text||'').indexOf('{'),String(text||'').lastIndexOf('}')+1));
+      let title=vintedSanitize(j.title).replace(/\s+/g,' ').replace(/\bAB HOMES\b/gi,'').trim();
+      if(title.length>80)title=title.slice(0,80).replace(/\s+\S*$/,'');
+      return{title,description:vintedWithNote(vintedSanitize(j.description))};
+    };
+    let out=await ask();
+    const tooClose=o=>prevAll.some(x=>vintedSimilar(o.description,x.description)>.62||vintedNoDia(o.title).toLowerCase()===vintedNoDia(x.title).toLowerCase()||(vintedSimilar(o.title,x.title)>=.85&&vintedNoDia(o.title).toLowerCase().split(' ').slice(0,3).join(' ')===vintedNoDia(x.title).toLowerCase().split(' ').slice(0,3).join(' ')));
+    if(prevAll.length&&out.title&&out.description&&tooClose(out)){
+      try{const o2=await ask(`\nATENȚIE: încercarea anterioară a ieșit prea asemănătoare („${out.title}”). Scrie altfel: alt titlu, alt început, alte fraze, altă structură.`);if(o2.title&&o2.description)out=o2;}catch(e){}
+    }
+    const{title,description}=out;
     if(!title||!description)throw new Error('Răspuns AI incomplet');
-    l.vinted={title,description,condition:cond,generatedAt:new Date().toISOString()};
+    l.vinted={title,description,condition:cond,angle:angle.k,prev:prevAll.slice(0,3),generatedAt:new Date().toISOString()};
     document.getElementById('vinted-box').innerHTML=vintedSectionHtml(l);
     await vintedPersist(l);
-    toast('Titlu + descriere Vinted generate ✓');
+    toast(prevAll.length?'Variantă nouă, complet diferită ✓ (cea veche rămâne ținută minte, ca să nu se repete)':'Titlu + descriere Vinted generate ✓');
   }catch(e){toast('Nu am putut genera textul Vinted: '+(e.message||e),'err');if(btn){btn.disabled=false;btn.textContent='✨ Generează titlu + descriere Vinted';}}
 }
 // #853: pe Vinted NU se pune nota AI (cerut: „aici nu avem nevoie”) — funcția doar o scoate, inclusiv din descrierile salvate înainte

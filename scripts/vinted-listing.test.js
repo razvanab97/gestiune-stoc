@@ -6,9 +6,9 @@ const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',src.indexOf(')',i));for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1);}}throw new Error('neînchis '+n);};
 const cst=n=>{const i=src.indexOf('const '+n+'=');let d=0,k=src.indexOf('[',i);for(;k<src.length;k++){if(src[k]==='[')d++;else if(src[k]===']'){d--;if(!d)break;}}return src.slice(i,k+1)+';';};
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
-const A=new Function(cst('GALLERY_VINTED_SCENES')+(i=>src.slice(i,src.indexOf('};\n',i)+3))(src.indexOf('const GALLERY_VINTED_SCENES_EN='))+(i=>src.slice(i,src.indexOf(';',i)+1))(src.indexOf('const GALLERY_VINTED_PARTIAL='))+"const LISTING_DISCLAIMER='Notă: Descrierea și imaginile acestei listări au fost realizate cu AI.';"+'function galleryFor(){return{dna:{must_preserve:["galben","cupă neagră"]}}}'+['vintedSanitize','vintedWithNote','vintedFacts','galleryVintedFrames','galleryIsVinted','galleryVintedPrompt'].map(grab).join('\n')+';return{vintedSanitize,vintedWithNote,vintedFacts,galleryVintedFrames,galleryIsVinted,galleryVintedPrompt}')();
-eq('linkuri/telefon/email/rețele: propoziția întreagă dispare, restul rămâne',A.vintedSanitize('Vând un excavator nou. Vezi www.site.ro sau sună la 0722 123 456.\n• Material: plastic\nScrie-mi pe WhatsApp. Răspund repede.'),'Vând un excavator nou.\n• Material: plastic\nRăspund repede.');
-eq('fără hashtag-uri și fără „aici pe Vinted”; textul rămâne',A.vintedSanitize('Îmi poți scrie, aici pe Vinted.\n#excavator #jucarii\nMerge foarte bine #nou'),'Îmi poți scrie.\nMerge foarte bine');
+const A=new Function(cst('GALLERY_VINTED_SCENES')+(i=>src.slice(i,src.indexOf('};\n',i)+3))(src.indexOf('const GALLERY_VINTED_SCENES_EN='))+(i=>src.slice(i,src.indexOf(';',i)+1))(src.indexOf('const GALLERY_VINTED_PARTIAL='))+"const LISTING_DISCLAIMER='Notă: Descrierea și imaginile acestei listări au fost realizate cu AI.';"+'function galleryFor(){return{dna:{must_preserve:["galben","cupă neagră"]}}}'+['vintedNoDia','vintedSanitize','vintedWithNote','vintedFacts','galleryVintedFrames','galleryIsVinted','galleryVintedPrompt'].map(grab).join('\n')+';return{vintedSanitize,vintedWithNote,vintedFacts,galleryVintedFrames,galleryIsVinted,galleryVintedPrompt}')();
+eq('linkuri/telefon/email/rețele: propoziția întreagă dispare, restul rămâne',A.vintedSanitize('Vând un excavator nou. Vezi www.site.ro sau sună la 0722 123 456.\n• Material: plastic\nScrie-mi pe WhatsApp. Răspund repede.'),'Vand un excavator nou.\n• Material: plastic\nRaspund repede.');
+eq('fără hashtag-uri și fără „aici pe Vinted”; textul rămâne',A.vintedSanitize('Îmi poți scrie, aici pe Vinted.\n#excavator #jucarii\nMerge foarte bine #nou'),'Imi poti scrie.\nMerge foarte bine');
 const proj={links:[{platform:'furnizor',title:'Buldozer metalic, die-cast, galben, 21x8.5x6 cm',description:'Cupă funcțională',specs:{Material:'metal'},product_code:'8888'},{platform:'emag',title:'Excavator concurent',description:'lumini și sunete'},{platform:'furnizor',url:'x',status:'aștept screenshot'}]};
 const fx=A.vintedFacts({title:'Anunț eMAG',bullets:['lumini']},proj);
 eq('sursa = doar furnizorul (nu eMAG, nu anunțul generat, nu rânduri goale)',[fx.length,fx[0].titlu,JSON.stringify(fx).includes('concurent'),JSON.stringify(fx).includes('Anunț eMAG')],[1,'Buldozer metalic, die-cast, galben, 21x8.5x6 cm',false,false]);
@@ -25,5 +25,27 @@ eq('prompt: telefon, vertical 3:4, lumină de fereastră, fără studio/text, pr
 eq('buildGalleryFramePrompt trimite cadrele Vinted pe promptul lor',/if\(galleryIsVinted\(f\)\)return galleryVintedPrompt\(projectId,f\)/.test(grab('buildGalleryFramePrompt')),true);
 eq('cadrele Vinted nu primesc text pe poză',/galleryIsVinted\(f\)\)return'none'/.test(grab('galleryTextLayoutKind').replace(/\s/g,'')),true);
 eq('planul nou: cadrele eMAG + 2 Vinted (dacă setarea nu e „fără”)',/g\.settings\.vinted===false\?frames:\[\.\.\.frames,\.\.\.galleryVintedFrames/.test(grab('createGalleryPlan')),true);
-console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');
-process.exit(failed?1:0);
+console.log('\n— #865: Regenerează = variantă complet diferită, fără diacritice —');
+{const ctx={listingData:null,listingProjectId:null,researchProjects:[],calls:[],answers:[],toasts:[]};
+ const doc={getElementById:id=>id==='vinted-cond'?{value:'Nou, cu etichetă'}:{set innerHTML(v){},disabled:false,textContent:''}};
+ const B=new Function('ctx','document','toast',"const LISTING_DISCLAIMER='x';"+(i=>{let d=0,k=src.indexOf('[',i);for(;k<src.length;k++){if(src[k]==='[')d++;else if(src[k]===']'){d--;if(!d)break;}}return src.slice(i,k+1)+';';})(src.indexOf('const VINTED_ANGLES='))+
+  ['vintedNoDia','vintedSanitize','vintedWithNote','vintedWords','vintedSimilar','vintedPickAngle','vintedGenerate'].map(n=>(n==='vintedGenerate'?'async ':'')+grab(n)).join('\n').replace(/\blistingData\b/g,'ctx.listingData').replace(/\blistingProjectId\b/g,'ctx.listingProjectId').replace(/\bresearchProjects\b/g,'ctx.researchProjects')+
+  ';function vintedFacts(){return[{titlu:"Masinuta SUV grena 15,5x7 cm"}]}function vintedSectionHtml(){return""}async function vintedPersist(){}async function callAI(m){ctx.calls.push(m[0].content);return JSON.stringify(ctx.answers.shift())}'+
+  ';return{vintedGenerate,vintedNoDia,vintedSimilar,vintedPickAngle,VINTED_ANGLES}')(ctx,doc,(m)=>ctx.toasts.push(m));
+ eq('fără diacritice: ă â î ș ț (și ş ţ cu sedilă) → a a i s t',B.vintedNoDia('Mașinuță în stare bună, ţesătură şi râu'),'Masinuta in stare buna, tesatura si rau');
+ eq('unghiul nou e mereu altul decât cel de data trecută',[0,.3,.6,.99].map(r=>B.vintedPickAngle('poveste',r).k!=='poveste'),[true,true,true,true]);
+ (async()=>{
+  ctx.listingData={title:'Anunt',vinted:null};
+  ctx.answers=[{title:'Mașinuță metalică SUV grena, 15,5x7 cm',description:'Vând mașinuță metalică tip SUV, nouă, cu etichetă. Îmi poți scrie dacă ai întrebări.'}];
+  await B.vintedGenerate();const v1=ctx.listingData.vinted;
+  eq('prima generare: fără diacritice în titlu și descriere; promptul cere fără diacritice',[/[ăâîșțşţ]/i.test(v1.title+v1.description),v1.title,/FĂRĂ diacritice/.test(ctx.calls[0]),/REGENERARE/.test(ctx.calls[0])],[false,'Masinuta metalica SUV grena, 15,5x7 cm',true,true].map((x,i)=>i===3?false:x));
+  ctx.calls=[];ctx.answers=[{title:'Masinuta metalica SUV grena, 15,5x7 cm',description:'Vand masinuta metalica tip SUV, noua, cu eticheta. Imi poti scrie daca ai intrebari.'},{title:'SUV de jucarie din metal, culoare grena',description:'Cauti un cadou pentru un mic pasionat de masini? Aceasta jucarie din metal are usi care se deschid.'}];
+  await B.vintedGenerate();const v2=ctx.listingData.vinted;
+  eq('Regenerează: promptul conține varianta veche ca interzisă + alt unghi',[/REGENERARE/.test(ctx.calls[0]),ctx.calls[0].includes('Masinuta metalica SUV grena'),/alt început \(nu „Vand masinuta…”\)/.test(ctx.calls[0]),v2.angle!==v1.angle],[true,true,true,true]);
+  eq('a ieșit identic → se cere automat încă o dată; se păstrează varianta nouă',[ctx.calls.length,/prea asemănătoare/.test(ctx.calls[1]),v2.title],[2,true,'SUV de jucarie din metal, culoare grena']);
+  eq('variantele vechi sunt ținute minte (max 3)',[v2.prev.length,v2.prev[0].title],[1,'Masinuta metalica SUV grena, 15,5x7 cm']);
+  ctx.calls=[];ctx.answers=[{title:'Masinuta din metal SUV, grena',description:'Model mic de SUV pentru joaca si colectie, cu finisaj metalizat.'}];
+  await B.vintedGenerate();
+  eq('a treia: ambele variante vechi în prompt, una singură cerere (diferită din prima)',[ctx.calls.length,ctx.calls[0].includes('SUV de jucarie din metal'),ctx.calls[0].includes('Masinuta metalica SUV grena'),ctx.listingData.vinted.prev.length],[1,true,true,2]);
+  console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');process.exit(failed?1:0);
+ })();}
