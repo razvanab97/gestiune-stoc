@@ -6485,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:857,date:'2026-12-11',text:'Comenzi Platforme → Staff: produsul recunoscut în Admin ajunge și în Staff, bug raportat direct pe o comandă Trendyol cu bilele lui Newton: „deși aici e și inclus, în Staff nu s-a actualizat”. Comanda intrase în Staff cu AWB, dar fără produs (se vedea cu denumirea de pe site, „produs neasociat în Admin”); produsul a fost recunoscut DUPĂ aceea automat (asociere după PNK, „100% potrivire”), însă baza se completa doar când alegeai produsul de mână. Acum, la fiecare afișare a Comenzilor Platforme (cel mult o dată pe minut), liniile trimise în Staff fără produs primesc produsul recunoscut în Admin, cu profitul estimat; Staff le arată corect în câteva secunde, fără reîncărcare. Se completează doar rândurile încă goale — un produs deja scris nu se schimbă niciodată pe tăcute; stocul nu se atinge (se scade, ca de obicei, la „Aplică import”).'},
   {n:856,date:'2026-12-11',text:'Staff #461 — Verificare stoc: „Mai târziu” cu termen mai scurt, cerut direct: „aici, prin mai târziu, să poți selecta și un termen mai scurt — 10 min, spre exemplu”. Sub întrebare, „Mai târziu:” are 4 butoane: 10 min · 30 min · 1 oră · 3 ore; întrebarea revine pe tabletă după durata aleasă. O întrebare nouă pusă din Admin după amânare apare oricum, ca până acum.'},
   {n:855,date:'2026-12-11',text:'Galerie AI produs — pozele care n-au ce căuta se pot scoate, cerut direct: „să putem șterge aici pozele care nu au ce căuta în galerie”. La „Fotografii originale produs”, fiecare poză are acum un × în colț: o scoate din listă (și din referințele selectate) pentru acest dosar — steaguri, logouri, certificate, pătrate goale. Locul ei îl poate lua o altă poză din dosar. Poza nu se șterge din dosar: rămâne pe link și în „Poze selectate”; dacă ai scos greșit, „↺ Repune pozele scoase (N)” sub listă le aduce înapoi.'},
   {n:854,date:'2026-12-11',text:'„✨ Descriere amplă cu poze” — fiecare poză lângă textul despre același subiect, cerut direct: „pozele din descriere să fie poziționate acolo unde au sens pe baza subiectului — de exemplu poza cu specificații acolo unde se zice de specificații; unde nu avem poză pentru o secțiune, să se pună una generală sau chiar cu alt subiect, dar dacă avem subiectul unei poze, să se asocieze poza în apropiere”. După ce scrie textul, AI se uită la poze (inclusiv cele încărcate de pe PC) și spune ce arată fiecare și lângă ce secțiune are sens: dimensiuni/specificații → detalii tehnice, conținutul cutiei → ce primești, cineva folosind produsul → utilizare/beneficii, poza principală → introducere. Pozele generale umplu secțiunile rămase fără poză (max. 2 poze pe secțiune). Dacă AI nu răspunde, potrivirea se face după rolul cunoscut al pozei (cadrul din galerie sau rolul din anunț). Fiecare poză primește și un text alternativ cu ce arată (bun pentru SEO). Pozele astfel puse rămân pe loc la „🧩 Intercalează pozele” și când adaugi alte poze.'},
@@ -26094,6 +26095,42 @@ async function pcomHealAwbOrders(){
   }catch(e){console.warn('Auto-vindecare comenzi cu AWB:',e);}
   finally{pcomHealBusy=false;}
 }
+// #857 — bug real (Trendyol 11929668326): comanda a intrat în Staff FĂRĂ produs (AWB asociat înainte de potrivire, #780), iar produsul a fost
+// recunoscut DUPĂ aceea automat (asociere după PNK/cod, „100% potrivire”) — rândul din bază rămânea cu produs_id gol, deci Staff arăta
+// „produs neasociat în Admin”, deși Admin arăta produsul. pcomReassignCommittedProduct rula doar la alegerea MANUALĂ a produsului.
+// Acum: liniile comise al căror rând din bază n-are produs primesc produsul recunoscut în Admin. Doar dacă rândul e încă GOL (PATCH
+// condiționat produs_id=is.null — nu suprascrie niciodată alt produs); stocul nu se atinge (rândul fără produs nu putea fi aplicat).
+let pcomFillProdBusy=false,pcomFillProdAt=0;
+function pcomFillProdCandidates(lines){
+  const out=new Map();
+  (lines||[]).forEach(it=>{if(!it||!it._committedId||!it.produsId||it.anulata)return;const p=(typeof P!=='undefined'?P:[]).find(x=>x.id===it.produsId);if(!p||p.archived)return;
+    const row=typeof pcomRowById==='function'?pcomRowById(it._committedId):null;if(row&&row.produsId)return;   // în memorie deja cu produs → nimic de făcut
+    if(!out.has(it._committedId))out.set(it._committedId,{it,p});});
+  return out;
+}
+async function pcomFillMissingProducts(force){
+  if(pcomFillProdBusy||!sbReady||typeof pcomApplyInFlight!=='undefined'&&pcomApplyInFlight)return 0;
+  if(!force&&Date.now()-pcomFillProdAt<60000)return 0;
+  const cand=pcomFillProdCandidates(pcImpParsed);if(!cand.size)return 0;
+  pcomFillProdBusy=true;pcomFillProdAt=Date.now();let n=0;const done=[];
+  try{
+    const ids=[...cand.keys()];
+    for(let i=0;i<ids.length;i+=100){
+      const part=ids.slice(i,i+100);
+      const empty=await dbGet(`platforma_comenzi?id=in.(${part.join(',')})&produs_id=is.null&anulata=not.is.true&select=id,cantitate,platforma`).catch(()=>[]);
+      for(const r of(empty||[])){
+        const {it,p}=cand.get(Number(r.id))||cand.get(r.id)||{};if(!p)continue;
+        let patch={produs_id:p.id,produs_nume:p.name};
+        try{const fin=pcomSaleFinancials(p,it,it.platforma||r.platforma||pcImpPlatforma);if(fin&&isFinite(fin.profit))patch={...patch,profit_estimat:Math.round(fin.profit*(Number(r.cantitate)||it.cantitate||1)*100)/100,marja_estimata:fin.marja};}catch(e){}
+        const upd=await dbPatch(`platforma_comenzi?id=eq.${r.id}&produs_id=is.null`,patch);
+        if(Array.isArray(upd)&&upd.length){n++;done.push(`#${it.comandaId||r.id}`);const row=pcomRowById(r.id);if(row){row.produsId=p.id;row.produsNume=p.name;}}
+      }
+    }
+    if(n){renderPcomImportPreview();toast(`🔗 Produs completat în Staff pentru ${n===1?'comanda':n+' comenzi:'} ${done.slice(0,4).join(', ')}${done.length>4?'…':''}`);}
+  }catch(e){console.warn('Completare produs pe comenzile din Staff:',e);}
+  finally{pcomFillProdBusy=false;}
+  return n;
+}
 async function pcomSendNoProductAll(){
   const keys=pcomAwbNotInStaff().map(o=>o.key);
   if(!keys.length){toast('Nicio comandă de trimis');return;}
@@ -26106,6 +26143,7 @@ function renderPcxIncomplete(){
   const noStaff=pcomAwbNotInStaff();
   const noStaffHtml=noStaff.length?`<div class="pcx-inc-hd" style="${list.length?'margin-top:12px;':''}"><b>📦 ${noStaff.length} ${noStaff.length===1?'comandă cu AWB nu e':'comenzi cu AWB nu sunt'} în Staff</b><span>— au AWB asociat, dar sunt „De verificat” (eMAG le închide la emiterea AWB-ului) sau n-au produs asociat. Se trimit cu denumirea de pe site; stocul se scade abia după ce alegi produsul.</span><button type="button" class="pcx-bl-f on" onclick="pcomSendNoProductAll()">Trimite toate în Staff (${noStaff.length})</button></div>`
     +noStaff.map(o=>`<div class="pcx-inc-row"><span class="pl">${esc(pcomPlatLabel(o.platforma))}</span><a onclick="aiChatGoToOrders('${esc(o.id.replace(/'/g,''))}')">#${esc(o.id)}</a><span class="pcx-inc-n">AWB ${esc(o.awb)}</span><span class="pcx-inc-m">${o.titles.map(esc).join(' · ')}</span><button type="button" class="pcx-bl-f" onclick="pcomSendNoProductToStaff('${esc(o.key.replace(/'/g,''))}')">Trimite în Staff</button></div>`).join(''):'';
+  setTimeout(()=>pcomFillMissingProducts(),1500);   // #857
   if(!list.length&&!noStaff.length){host.innerHTML='';host.style.display='none';return;}
   host.style.display='';
   if(noStaff.length)setTimeout(pcomHealAwbOrders,2500);
