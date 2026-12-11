@@ -6485,6 +6485,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:864,date:'2026-12-11',text:'Research — linkul de furnizor nu mai apare de 2 ori, cerut direct: „de ce se pun 2 linkuri aici când e același furnizor și ar trebui să fie doar 1”. Cauza: citirea paginii furnizorului durează câteva secunde, iar între timp butonul „📥 Preia datele de la furnizor” / „+ Adaugă” rămânea apăsabil și câmpul nu se golea — un al doilea clic trimitea același link încă o dată, iar serverul verifica dublura doar înainte de citire, nu și înainte de salvare (ambele cereri vedeau „nu există încă”). Acum butonul se blochează („⏳ Citesc…”) până vine răspunsul, un clic în plus e ignorat, iar serverul mai verifică o dată chiar înainte de salvare, deci nici din alte locuri nu mai poate intra același link de 2 ori în dosar. Dublurile existente au fost curățate: la mașinuța SUV albă rândul gol (cel cu „Pagina nu s-a putut citi automat”) a fost șters; la mașinuța coupe roșie cele 2 rânduri au fost unite într-unul (titlul corectat de tine + pozele de pe site).'},
   {n:863,date:'2026-12-11',text:'Galerie AI — încă 2 cadre Vinted (4 în total), cerut direct: „la Vinted mai fă încă 2 prompturi, dar să fie naturale, să respecte algoritmul Vinted, să putem vinde produsul fără probleme”. Vinted cere poze proprii ale articolului real și recomandă mai multe unghiuri și detalii, ca cumpărătorul să vadă starea reală. Noi: (3) „Vinted — detaliu de aproape”: cel mai important detaliu (material, finisaj, marcaj, mecanism), de aproape, la lumina zilei; (4) „Vinted — altă parte / ce primești”: produsul întors (spate/lateral) pe un scaun, comodă sau raft, cu accesoriile / ambalajul incluse lângă el — doar ce vine efectiv cu produsul. Ca și primele două: poză de telefon verticală, lumină de la fereastră, casă reală, fără studio, fără text, fără oameni, produsul identic cu pozele reale (promptul interzice să se adauge accesorii sau ambalaje care nu există). Planurile noi au 8 + 4 cadre; la planurile existente apare „+ Adaugă cadrele Vinted lipsă (2)” — se adaugă doar cele care lipsesc, fără să refaci planul. Merg și cu „📋 1–4” / „Copiază toate”.'},
   {n:862,date:'2026-12-11',text:'Galerie AI — prompturile pentru ChatGPT refăcute + copiere câte 4, cerut direct: „verifică din nou prompturile, că unele mai dau erori, și vreau să arate diferit, totul frumos pus la punct, premium și futurist; să poți copia și câte 4 prompturi”. (1) Promptul copiat („📋 Copiază prompt”, „Copiază toate”) e acum o fișă curată, cu secțiuni: GOAL · THE PRODUCT (identic cu pozele de referință) · SCENE (o singură scenă) · PEOPLE · BRAND · TEXT ON THE IMAGE · STYLE · AVOID, cu 35–40% mai scurtă. Am scos ce putea da erori sau rezultate slabe: două scene diferite în același prompt (scena cadrului + o „idee de scenă” de categorie), contradicțiile („fără portocaliu” vs logoul cu acoperiș portocaliu — logoul își păstrează culorile; „fără strălucire” vs „strălucire violet”), textul de umplutură și frazele în română amestecate printre cele în engleză (pozițiile textelor sunt acum în engleză, textele de pe poză rămân exact în română). Brandul e formulat ca etichetă proprie (private label: „acest produs se vinde sub marca AB HOMES®”), nu ca „înlocuiește logoul producătorului / al oricărei firme” — formulare pe care ChatGPT o refuză uneori. Stil: premium, minimalist, futurist — lumină de studio high-end, mult spațiu liber, font geometric fin, violetul brandului doar în accente subțiri, capsule „frosted glass”. Generarea automată din aplicație nu se schimbă. (2) Lângă „Copiază toate” sunt butoane „📋 1–4” și „📋 5–8” (la ambele secțiuni, când sunt peste 4 cadre), cu numerotarea din secțiune.'},
   {n:861,date:'2026-12-11',text:'Comenzi Platforme — produsul ales de tine pe o comandă rămâne ales, cerut direct: „dacă eu salvez un produs pe comandă înainte, setez produsul potrivit, să rămână salvat, pentru că s-a întâmplat de multe ori să se reseteze și, când am încărcat AWB-ul, nu mai apărea produsul corect sau deloc”. Cauze: alegerea trăia doar pe linia din previzualizare — (1) potrivirea automată care rulează după traducerea titlului o putea rescrie; (2) când linia era reconstruită (reimport, AWB citit pe o comandă căzută din previzualizare, alt tab Admin care salva ciorna peste cea curentă), alegerea se pierdea. Acum fiecare produs ales manual se salvează în cloud (pe comandă + listare, 45 de zile) și se reaplică singur pe linie la fiecare afișare și chiar înainte ca o comandă să intre în Staff (inclusiv la încărcarea AWB-ului); nicio potrivire automată (traducere, AI, corectarea asocierii pe cod de pe altă comandă) nu o mai schimbă. Alegerea se schimbă doar dacă alegi tu alt produs (sau „fără produs”). Comenzile deja în Staff primesc produsul ca până acum (#857).'},
@@ -15294,9 +15295,16 @@ async function uploadResearchPdfFile(projectId,platform,inputEl){
   }catch(e){toast(e.message||'Eroare la procesarea PDF-urilor','err');}
   finally{if(inputEl)inputEl.value='';}
 }
+// Update #864: un dublu clic trimitea același link de 2 ori (citirea paginii durează secunde) → 2 rânduri de furnizor identice.
+const RSX_ADD_BUSY=new Set();
 async function addResearchProjectLinks(projectId,taId){
   const ta=document.getElementById(taId||('rp-links-'+projectId)),urls=extractUrlsFromText(ta?.value||'');
   if(!urls.length){toast('Nu am găsit linkuri valide','err');return;}
+  const busyKey=String(projectId);
+  if(RSX_ADD_BUSY.has(busyKey)){toast('Încă citesc linkurile trimise — așteaptă puțin');return;}
+  RSX_ADD_BUSY.add(busyKey);
+  const btn=ta?.parentElement?.querySelector('button'),btnTxt=btn?.textContent;
+  if(btn){btn.disabled=true;btn.textContent='⏳ Citesc…';}
   try{
     toast('Analizez linkurile…');
     const data=await apiJson('/api/research-projects',{action:'add_links',project_id:projectId,urls},240000);
@@ -15308,6 +15316,7 @@ async function addResearchProjectLinks(projectId,taId){
     toast(`Linkuri adăugate: ${a}${s?' · duplicate/skip: '+s:''}${f?' · posibile duplicate: '+f:''} ✓`);
     researchTranslateLinkTitles(data.added||[]);
   }catch(e){toast(e.message||'Eroare adăugare linkuri','err');}
+  finally{RSX_ADD_BUSY.delete(busyKey);if(btn&&btn.isConnected){btn.disabled=false;btn.textContent=btnTxt;}}
 }
 // Auto-căutare eMAG/Trendyol prin browser headless (api/research-headless.js) — cerut direct, ca
 // să nu mai fie nevoie de „deschide tab, caută manual, copiază link" pentru fiecare concurent.

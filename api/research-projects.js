@@ -615,6 +615,12 @@ module.exports=async function handler(req,res){
             row.include_in_listing=sc.score>=80;
           }
         }
+        // Update #864: citirea paginii durează secunde — o cerere paralelă (dublu clic) putea insera același link între timp.
+        // Re-verificăm chiar înainte de salvare, ca să nu apară 2 rânduri identice.
+        try{
+          const nowDup=await supa('GET',`research_links?project_id=eq.${projectId}&normalized_url=eq.${encodeURIComponent(norm)}&select=id&limit=1`);
+          if(nowDup?.[0]){skipped.push({url:raw,reason:'duplicat sigur',duplicate_of:nowDup[0].id});continue;}
+        }catch(e){/* verificarea e doar o plasă de siguranță */}
         const ins=await supa('POST','research_links',row);
         const saved=ins?.[0]||row;
         // product_code e o coloană nouă (migration_link_product_code.sql) — scrisă separat, best-effort,
