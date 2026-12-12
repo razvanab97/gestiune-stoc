@@ -318,12 +318,20 @@ function projectVerdict(project,links){
   if(convertedCount)notes.push(`${convertedCount} preț(uri) convertite automat în RON (curs aproximativ) — verifică manual dacă decizia e la limită.`);
   return{verdict,profit_estimated:profit.profit,margin_estimated:profit.margin,max_buy_price:maxBuy,notes:notes.join(' ')};
 }
+// Prețul de achiziție din primul rând de furnizor cu preț, în lei (acquisition_price e mereu RON).
+function supplierAcquisitionRon(links){
+  const s=(links||[]).find(l=>l.platform==='furnizor'&&Number(l.price)>0);
+  return s?toRon(s.price,s.currency):0;
+}
 async function recalcProject(projectId){
   const pr=(await supa('GET',`research_projects?id=eq.${projectId}&select=*`))?.[0];
   if(!pr)throw new Error('Dosarul nu există');
   const links=await supa('GET',`research_links?project_id=eq.${projectId}&select=*`);
+  // Achiziție 0 (dosar creat fără preț) → o luăm din rândul furnizorului, convertită în lei (Update #872).
+  const fb=Number(pr.acquisition_price)>0?0:supplierAcquisitionRon(links);
+  if(fb)pr.acquisition_price=fb;
   const v=projectVerdict(pr,links);
-  const rows=await supa('PATCH',`research_projects?id=eq.${projectId}`,{...v,updated_at:new Date().toISOString()});
+  const rows=await supa('PATCH',`research_projects?id=eq.${projectId}`,{...v,...(fb?{acquisition_price:fb}:{}),updated_at:new Date().toISOString()});
   return{project:rows?.[0],links};
 }
 // Fetch simplu, rapid — funcționează pentru majoritatea linkurilor. Jumbo (403 la nivel de server)
@@ -503,6 +511,19 @@ module.exports=async function handler(req,res){
       }catch(e){
         return res.status(500).json({error:'Coloana user_note lipsește încă — rulează migration_research_user_note.sql în Supabase'});
       }
+    }
+    if(body.action==='update_project_acquisition'){
+      // Prețul de achiziție se putea scrie doar la creare (Update #872). Primește preț + monedă, salvează în
+      // lei (acquisition_price e mereu RON, ca la create_project) și recalculează verdictul. 0 = se ia din rândul furnizorului.
+      const projectId=Number(body.project_id);
+      const price=Number(String(body.price??'').replace(',','.'));
+      const currency=String(body.currency||'RON').toUpperCase();
+      if(!projectId||!Number.isFinite(price)||price<0)return res.status(400).json({error:'Preț invalid'});
+      if(!FX_TO_RON[currency])return res.status(400).json({error:'Monedă necunoscută'});
+      const acquisition_price=toRon(price,currency);
+      const rows=await supa('PATCH',`research_projects?id=eq.${projectId}`,{acquisition_price,updated_at:new Date().toISOString()});
+      if(!rows?.[0])return res.status(404).json({error:'Dosarul nu a fost găsit'});
+      return res.status(200).json(await recalcProject(projectId));
     }
     if(body.action==='update_project_title'){
       // Editare manuală a titlului dosarului (ex. traducerea automată de la creare nu a ieșit perfect,
