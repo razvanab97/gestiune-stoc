@@ -40,7 +40,7 @@ console.log('\n— #867: Vinted — scene diferite la fiecare generare, tot dup�
  eq('„+ Adaugă cadrele Vinted lipsă” → doar rolurile lipsă, în casa setului existent',add.map(f=>[f.position,A.galleryVintedSlotOf(f),f.vhome]),[[11,'detail','grey'],[12,'more','grey']]);}
 eq('↻ pe un cadru Vinted → altă scenă din același rol, aceeași casă',/GALLERY_VINTED_SCENES\.filter\(x=>x\.slot===slot&&!used\.has\(x\.title\)\)/.test(grab('regenerateFramePlan')),true);
 eq('buildGalleryFramePrompt trimite cadrele Vinted pe promptul lor',/if\(galleryIsVinted\(f\)\)return galleryVintedPrompt\(projectId,f\)/.test(grab('buildGalleryFramePrompt')),true);
-eq('cadrele Vinted nu primesc text pe poză',/galleryIsVinted\(f\)\)return'none'/.test(grab('galleryTextLayoutKind').replace(/\s/g,'')),true);
+eq('cadrele Vinted nu primesc text pe poză',/galleryIsVinted\(f\)[^;]*\)return'none'/.test(grab('galleryTextLayoutKind').replace(/\s/g,'')),true);
 eq('planul nou: cadrele eMAG + 2 Vinted (dacă setarea nu e „fără”)',/g\.settings\.vinted===false\?frames:\[\.\.\.frames,\.\.\.galleryVintedFrames/.test(grab('createGalleryPlan')),true);
 console.log('\n— #865: Regenerează = variantă complet diferită, fără diacritice —');
 {const ctx={listingData:null,listingProjectId:null,researchProjects:[],calls:[],answers:[],toasts:[]};
