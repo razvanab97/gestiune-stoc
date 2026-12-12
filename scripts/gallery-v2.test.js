@@ -20,13 +20,13 @@ let seq=0;const rnd=()=>{seq=(seq*9301+49297)%233280;return seq/233280;};
 // ── alegerea ideilor
 {const st={};const A=mk([],listing,modelFull,st);seq=7;const P=A.galleryPickConcepts(1,8,rnd);const ks=P.map(x=>x.k);
  const C=k=>A.galleryConcept(k);
- eq('plan 8: 1 = principală (alb pur), 2 = viața reală; anatomie + dimensiuni obligatorii; toate diferite',[ks[0],P[0].mood,ks[1],ks.includes('anatomy'),ks.includes('dims'),new Set(ks).size],['hero','white','life',true,true,8]);
+ eq('plan 8: 1 = principală (alb pur), 2 = viața reală; „De ce să-l alegi?” + dimensiuni obligatorii; toate diferite',[ks[0],P[0].mood,ks[1],ks.includes('why'),ks.includes('dims'),new Set(ks).size],['hero','white','life',true,true,8]);
  eq('minim 2 cadre de beneficiu (moment / acțiune / înainte-după / cadou)',ks.filter(k=>['moment','action','split','gift'].includes(k)).length>=2,true);
  eq('alternat: informativ, emoțional (de la poziția 3)',ks.slice(2).map(k=>C(k).slot),['info','emo','info','emo','info','emo']);
  eq('fiecare cadru are altă atmosferă, din familia lui (studio / real)',[new Set(P.map(x=>x.mood)).size,P.every(x=>{const c=C(x.k);return c.set==='white'?x.mood==='white':(/^(lilac|graphite|pearl|chrome|sky|pop|holo)$/.test(x.mood)===(c.set==='studio'))})],[8,true]);
  A.galleryRecentPush(P.flatMap(x=>[x.k,x.mood]));seq=7;const P2=A.galleryPickConcepts(1,8,rnd);
  eq('a doua generare (același noroc) → ideile/atmosferele folosite trec la coadă: plan diferit',JSON.stringify(P2)!==JSON.stringify(P),true);
- const opt=P2.map(x=>x.k).filter(k=>!['hero','life','anatomy','dims'].includes(k));
+ const opt=P2.map(x=>x.k).filter(k=>!['hero','life','why','dims'].includes(k));
  eq('după generare: ideile opționale noi sunt întâi cele nefolosite data trecută',opt.filter(k=>!ks.includes(k)).length>=1,true);
  seq=3;const P3=mk([],{...listing,specs:{...listing.specs,Dimensiuni:''}},model2,{}).galleryPickConcepts(1,8,rnd).map(x=>x.k);
  eq('fără cote cunoscute → „la scară reală” în loc de dimensiuni',[P3.includes('dims'),P3.includes('scale')],[false,true]);}
@@ -91,5 +91,13 @@ let seq=0;const rnd=()=>{seq=(seq*9301+49297)%233280;return seq/233280;};
  eq('poza cu oameni/animale: acțiune surprinsă, nu produs care stă / persoană care doar îl ține; povestea din plan; 3 planuri',[/mid-action/.test(P(1)),/never a person just holding it/.test(P(1)),/Story: The truck jumps a ramp of books/.test(P(1)),/three depth layers/.test(P(1)),/static, boring/.test(P(1))],[true,true,true,true,true]);
  eq('cadrul de studio: produsul în starea cea mai expresivă, unghi îndrăzneț',[/most expressive state/.test(P(2)),/mid-action/.test(P(2))],[true,false]);
  eq('cadrele de precizie (principala, dimensiunile) rămân calme',[/ENERGY/.test(A.galleryChatgptPrompt(1,plan[0])),/ENERGY/.test(P(3))],[false,false]);}
-eq('planul cere DINAMISM + câmpul „story”',[/3b\. DINAMISM — nicio poză statică/.test(grab('createGalleryPlan')),/"story":""/.test(grab('createGalleryPlan')),/DINAMISM/.test(grab('regenerateFramePlan'))],[true,true,true]);
+eq('planul cere DINAMISM + câmpul „story”',[/3c\. DINAMISM — nicio poză statică/.test(grab('createGalleryPlan')),/"story":""/.test(grab('createGalleryPlan')),/DINAMISM/.test(grab('regenerateFramePlan'))],[true,true,true]);
+// ── #869: text care vinde — întrebarea clientului + avantaj / dovadă
+{const A=mk([],listing,modelFull,{});const pool=A.galleryFactPool(1);const id=x=>(pool.find(p=>p.text.startsWith(x))||{}).id;const used=new Set();
+ const cp=A.galleryResolveCopy({q:'Rezistă la joacă?',headline:'Rezistă la joacă intensă?',sub:'Caroserie din metal, făcută să țină',callouts:[{title:'01 · Rezistă la joacă',lines:['Construcție metalică die-cast'],f:[id('Material')],part:'roof'},{title:'4 uși reale',lines:['Se deschid'],f:[id('Uși funcționale')],part:'door'},{title:'02 · Uși care se deschid',lines:['Uși funcționale'],f:[id('Uși funcționale')],part:'driver door'}]},pool,used,4);
+ eq('întrebarea (cu „?”) e titlu; „01 ·” e permis; cifra inventată din titlu („4 uși”) face caseta să cadă',[cp.q,cp.headline,cp.callouts.map(c=>c.title)],['Rezistă la joacă?','Rezistă la joacă intensă?',['01 · REZISTĂ LA JOACĂ','02 · UȘI CARE SE DESCHID']]);
+ eq('„3 motive să-l alegi” e permis (nu e cifră de produs); „5 ani garanție” nu',[A.galleryResolveCopy({headline:'3 motive să-l alegi'},pool,new Set(),4).headline,(A.galleryResolveCopy({headline:'5 ani garanție',callouts:[{title:'x',lines:['y'],f:[id('Roți')],part:'wheel'}]},pool,new Set(),4)||{}).headline],['3 motive să-l alegi','']);
+ const plan=[{position:1,type:'hero'},{position:2,type:'lifestyle',concept:'life',copy:cp}];const B=mk(plan,listing,modelFull,{});
+ eq('promptul spune la ce întrebare a clientului răspunde poza; obiectele din scenă au legătură cu produsul',[/Buyer question this photo answers: „Rezistă la joacă\?”/.test(B.galleryChatgptPrompt(1,plan[1])),/no random props/.test(B.galleryChatgptPrompt(1,plan[1]))],[true,true]);}
+eq('planul: întâi întrebările clientului, câte una pe poză; avantaj + dovadă; obiecte cu legătură',[/Pune-te întâi în locul clientului/.test(grab('createGalleryPlan')),/title = AVANTAJUL/.test(grab('createGalleryPlan')),/NU busolă și hartă/.test(grab('createGalleryPlan')),/"q":""/.test(grab('regenerateFramePlan'))],[true,true,true,true]);
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');process.exit(failed?1:0);
