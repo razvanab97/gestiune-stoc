@@ -19,10 +19,12 @@ eq(`toate cele ${all.length} poziții ale textelor de pe poză au traducere în 
 eq('exemplu: beneficiul 2 în dreapta',A.galleryWhereEn('beneficiul 2 — în dreapta, într-o etichetă rotunjită discretă, lângă scena care îl arată'),'benefit 2 — right side, in a small capsule label next to the part of the scene that shows it');
 // bucăți de câte 4
 const plan=[...Array(8)].map((_,i)=>({type:'features',position:i+1,enabled:i!==9})).concat([{type:'vinted'},{type:'vinted'}]);
-const B=new Function('plan',`function galleryFor(){return{plan}}function galleryIsVinted(f){return f.type==='vinted'}function buildGalleryFramePrompt(p,f){return'P'+f.position}${grab('galleryGroupPromptsText')}${grab('galleryCopyChunksHtml')};return{galleryGroupPromptsText,galleryCopyChunksHtml}`)(plan);
+const B=new Function('plan',`function galleryFor(){return{plan}}function galleryIsVinted(f){return f.type==='vinted'}function buildGalleryFramePrompt(p,f){return'P'+f.position}${grab('galleryGroupPromptsText')}${grab('galleryCopiedAt')}${grab('galleryCopiedAttr')}${grab('galleryGroupCopyKey')}${grab('galleryCopyChunksHtml')};return{galleryGroupPromptsText,galleryCopyChunksHtml}`)(plan);
 eq('„5–8” → 4 prompturi numerotate 5..8',B.galleryGroupPromptsText(1,false,5,8).text.split('────────────────────').map(x=>x.trim().slice(0,5)),['5. P5','6. P6','7. P7','8. P8']);
 eq('fără limite → toate 8',B.galleryGroupPromptsText(1,false).n,8);
 eq('butoane: 1–4, 5–8 (8 cadre); niciunul la ≤4',[(B.galleryCopyChunksHtml(1,false,8).match(/📋 [^<]+/g)||[]),B.galleryCopyChunksHtml(1,true,2)],[['📋 1–4','📋 5–8'],'']);
 eq('6 cadre → 1–4, 5–6',(B.galleryCopyChunksHtml(1,false,6).match(/📋 [^<]+/g)||[]),['📋 1–4','📋 5–6']);
 eq('promptul ChatGPT are toate secțiunile, în ordine',(s=>['GOAL','THE PRODUCT','SCENE','PEOPLE','TEXT ON THE IMAGE','STYLE','AVOID'].map(k=>s.indexOf('\\n'+k)).every((v,i,a)=>v>0&&(!i||v>a[i-1])))(grab('galleryChatgptPrompt')),true);
+{const B2=new Function('plan',`function galleryFor(){return{plan,settings:{copied:{'g:e:5-8':'2026-12-13T10:00:00Z'}}}}${grab('galleryCopiedAt')}${grab('galleryCopiedAttr')}${grab('galleryGroupCopyKey')}${grab('galleryCopyChunksHtml')};return{galleryCopyChunksHtml}`)(plan);
+ eq('#875: „5–8” copiat rămâne marcat (✓, verde), „1–4” nu',(B2.galleryCopyChunksHtml(1,false,8).match(/class="[^"]*"[^>]*>[^<]+/g)||[]).map(x=>[/gpc-copied/.test(x),x.split('>').pop()]),[[false,'📋 1–4'],[true,'✓ 5–8']]);}
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');process.exit(failed?1:0);
