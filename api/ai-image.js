@@ -146,6 +146,8 @@ async function handleGenerate(req,res){
     const b64=aiData?.data?.[0]?.b64_json;
     if(!b64)return res.status(502).json({error:'Răspuns invalid de la OpenAI (fără imagine)'});
 
+    // #879: store:false → poza se întoarce direct (base64), NU se mai salvează în ai_images; aplicația o scrie pe SSD (folderul produsului).
+    if(req.body?.store===false)return res.status(200).json({b64,mime:'image/png'});
     const rows=await supaWrite('POST','ai_images',{image_data:b64,mime:'image/png'});
     const id=rows?.[0]?.id;
     if(!id)throw new Error('Imaginea a fost generată, dar nu am putut-o salva');

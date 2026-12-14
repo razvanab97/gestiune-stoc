@@ -43,5 +43,15 @@ eq('folder nou: următorul număr BZ, fără caractere interzise',X.rsxNextBzNam
 eq('pagina publică ignoră pozele doar locale',/\/\^https\?:\\\/\\\/\/i\.test\(String\(u\)\)/.test(api('product-page.js')),true);
 eq('adăugarea în „Poze selectate”: întâi local, fără folder → doar cu acord, comprimat',[/rsxAddLocalBlobs\(l,imgs,label\)/.test(src),/Urc totuși/.test(src),/rsxCompressForUpload\(blob\)/.test(src)],[true,true,true]);
 eq('„Link public produs” urcă pozele locale înainte de salvare',/await rsxPublishLocal\(l,\{interactive:true\}\);   \/\/ #878/.test(src),true);
+
+console.log('\n— #879 Galeria AI pe SSD + migrarea ai_images —');
+const M=require('./migrate-ai-images.js');
+eq('id-urile ai_images din orice câmp (absolut / relativ, fără dubluri)',M.aiIdsIn({images:['https://x.vercel.app/api/ai-image?id=12','/api/ai-image?id=7'],d:'<img src="/api/ai-image?id=12">'}),[12,7]);
+const rr=M.replaceAiUrls({images:['https://g.vercel.app/api/ai-image?id=12','/api/ai-image?id=8'],html:'<img src="https://g.vercel.app/api/ai-image?id=12">'},{12:'https://s/ai-12.jpg'});
+eq('înlocuirea linkurilor: doar id-urile cu URL nou, peste tot (inclusiv în HTML)',[rr.n,rr.value],[2,{images:['https://s/ai-12.jpg','/api/ai-image?id=8'],html:'<img src="https://s/ai-12.jpg">'}]);
+eq('fără potriviri → aceeași valoare, n=0',M.replaceAiUrls({a:1},{1:'x'}),{value:{a:1},n:0});
+eq('server: store:false întoarce poza fără s-o salveze în ai_images',/if\(req\.body\?\.store===false\)return res\.status\(200\)\.json\(\{b64/.test(api('ai-image.js')),true);
+eq('aplicația: generarea cu folder legat cere store:false și scrie pe SSD; „Înlocuiește” la fel',[/\.\.\.\(loc\?\{store:false\}:\{\}\)/.test(src),/rsxStoreGalleryBlob\(projectId,f,blob\)/.test(src),/rsxStoreGalleryBlob\(projectId,f,file\)/.test(src)],[true,true,true]);
+eq('migrarea: --clear doar cu --yes și după verificare',[/--yes/.test(fs.readFileSync(path.join(__dirname,'migrate-ai-images.js'),'utf8')),/if\(!\(await verify\(s\)\)\)/.test(fs.readFileSync(path.join(__dirname,'migrate-ai-images.js'),'utf8'))],[true,true]);
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');
 process.exit(failed?1:0);

@@ -72,6 +72,27 @@ async def main():
         eq('pozele urcate se afișează tot din miniatura locală (fără descărcare din Supabase)',src,['blob:','blob:','blob:'])
         await pg.evaluate("rsxPublishLocalBtn()"); await pg.wait_for_timeout(1500)
         eq('a doua urcare nu mai urcă nimic (o singură dată per poză)',len(up),3)
+        # #879: galeria AI pe SSD — generare (server cu store:false, simulat) + „Înlocuiește” manual
+        aicalls=[]
+        async def aiimg(r):
+            bd=json.loads(r.request.post_data or '{}'); aicalls.append({k:bd.get(k) for k in ('store','imageData') if k in bd})
+            png=await pg.evaluate("(()=>{const c=document.createElement('canvas');c.width=1024;c.height=1024;const x=c.getContext('2d');x.fillStyle='#a5f';x.fillRect(0,0,1024,1024);return c.toDataURL('image/png').split(',')[1]})()")
+            await r.fulfill(status=200,content_type='application/json',body=json.dumps({'b64':png,'mime':'image/png'} if bd.get('store') is False else {'id':1,'url':'/api/ai-image?id=1'}))
+        await pg.route('**/api/ai-image**',aiimg)
+        await pg.route('**/api/openai**',lambda r:asyncio.ensure_future(r.fulfill(status=200,content_type='application/json',body=json.dumps({'text':'{"identity_score":95,"recommendation":"approve","issues":[]}'}))))
+        g=await pg.evaluate("""async()=>{const pid=listingProjectId,g=galleryFor(pid);g.refImages=['https://example.com/a.jpg'];g.settings=g.settings||{};
+          const f={position:3,type:'lifestyle',title:'Copil în parc',generation_prompt:'x',status:'planned',enabled:true};g.plan=[f];
+          await generateOneGalleryImage(pid,f);
+          const l=listingData,m=l.local_images[rsxLocalHash(f.url)]||{};
+          const dir=await rsxDir.getDirectoryHandle(l.local_folder),sub=await dir.getDirectoryHandle('2. Emag');const names=[];for await(const [k] of sub.entries())names.push(k);
+          const v={position:9,type:'vinted',title:'Pe pat',status:'generated',enabled:true};g.plan.push(v);
+          const file=new File([await (await fetch('data:image/png;base64,'+(await new Promise(r=>{const c=document.createElement('canvas');c.width=800;c.height=1000;c.toBlob(b=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(b)})}))) ).blob()],'chatgpt.png',{type:'image/png'});
+          await replaceGalleryFrameImage(pid,1,{target:{files:[file],value:''}});
+          const root=[];for await(const [k,h] of dir.entries())if(h.kind==='file')root.push(k);
+          return{url:f.url.slice(0,6),status:f.status,file:m.file,sub:m.sub,names:names.filter(n=>n.startsWith('galerie')),vurl:v.url.slice(0,6),vroot:root.filter(n=>n.startsWith('vinted'))}}""")
+        eq('generare AI cu folder legat: cerută cu store:false, scrisă în „2. Emag”, referință locală',[g['url'],g['status'],g['sub'],g['names']],['local:','generated','2. Emag',['galerie_foto_3_copil_in_parc.png']])
+        eq('„Înlocuiește” (poza din ChatGPT) pe un cadru Vinted: în folderul produsului, fără ai_images',[g['vurl'],g['vroot'],[c for c in aicalls if 'imageData' in c]],['local:',['vinted_foto_9_pe_pat.png'],[]])
+        eq('serverul AI chemat o singură dată, cu store:false',aicalls,[{'store':False}])
         # fără folder legat: refuz fără acord
         n3=await pg.evaluate("(async()=>{rsxDir=null;await idbSet('kv','rsx_dir',null);rsxDirPerm='none';return await poolAddImageBlobs([window.__files[1]],'din calculator')})()")
         eq('fără folder legat: întreabă; la „Nu” nu urcă nimic',[n3,len(up),any('Poze locale indisponibile' in d for d in dialogs)],[0,3,True])
