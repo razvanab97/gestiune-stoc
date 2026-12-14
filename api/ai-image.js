@@ -166,7 +166,7 @@ async function handleServe(req,res){
     const buf=Buffer.from(row.image_data,'base64');
     res.setHeader('Content-Type',row.mime||'image/png');
     res.setHeader('Content-Length',buf.byteLength);
-    res.setHeader('Cache-Control','public, max-age=31536000, immutable');
+    res.setHeader('Cache-Control','public, max-age=31536000, s-maxage=31536000, immutable');   // #877: s-maxage → păstrată în cache-ul Vercel (altfel fiecare afișare citea ~1 MB din bază)
     res.setHeader('Access-Control-Allow-Origin','*');
     return res.send(buf);
   }catch(e){

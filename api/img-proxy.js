@@ -59,7 +59,10 @@ module.exports=async function handler(req,res){
     res.setHeader('Content-Type',ct);
     res.setHeader('Content-Length',buf.byteLength);
     res.setHeader('Content-Disposition',isDownload?`attachment; filename="${filename}"`:'inline');
-    res.setHeader('Cache-Control','public, max-age=86400, stale-while-revalidate=604800');
+    // #877/#878: și în cache-ul Vercel; pozele din Storage-ul nostru au nume unice (timestamp + aleator) → nu se schimbă niciodată:
+    // un an în browser și pe Vercel, ca aceeași poză să nu mai fie descărcată din Supabase a doua oară.
+    const immutable=/\.supabase\.co$/i.test(parsed.hostname)&&/\/storage\/v1\/object\/public\//.test(parsed.pathname);
+    res.setHeader('Cache-Control',immutable?'public, max-age=31536000, s-maxage=31536000, immutable':'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800');
     res.setHeader('Access-Control-Allow-Origin','*');
     res.setHeader('X-Proxy-Source',parsed.hostname);
     return res.send(Buffer.from(buf));

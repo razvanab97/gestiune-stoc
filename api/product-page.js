@@ -105,7 +105,7 @@ module.exports=async function handler(req,res){
     const bestUrls=(Array.isArray(l.best_images)?l.best_images:[]).map(x=>typeof x==='string'?x:x?.url).filter(Boolean);
     const rawImages=[l.main_image,...(Array.isArray(l.images)?l.images:[]),...bestUrls,...(Array.isArray(l.image_urls)?l.image_urls:[])].filter(Boolean);
     const removedImages=new Set(Array.isArray(l.removed_pool_images)?l.removed_pool_images:[]);
-    const images=[...new Set(rawImages)].filter(u=>!removedImages.has(u)).slice(0,40).map(proxyImg);
+    const images=[...new Set(rawImages)].filter(u=>!removedImages.has(u)&&/^https?:\/\//i.test(String(u))).slice(0,40).map(proxyImg);   // #878: pozele încă doar locale („local:…”) nu apar
     const specs=l.specs&&typeof l.specs==='object'?l.specs:{};
     const brand=(specs.Brand&&specs.Brand!=='AB HOMES')?String(specs.Brand):'AB HOMES';
     const eanRaw=String(l.ean||'').replace(/\D/g,'');
@@ -190,7 +190,7 @@ ${specRows.length?`<div class="specs">${specRows.map(([k,v])=>`<div><b>${esc(k)}
 </body>
 </html>`;
 
-    res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
+    res.setHeader('Cache-Control','public, max-age=60, s-maxage=120, stale-while-revalidate=600');   // #877: cititorii repetați (eMAG) nu mai citesc anunțul din bază la fiecare cerere (max. 2 min. vechime)
     return res.status(200).send(html);
   }catch(e){
     const err=errorPage(500,'Eroare','A apărut o eroare la încărcarea produsului.');

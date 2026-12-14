@@ -400,7 +400,11 @@ module.exports=async function handler(req,res){
       // (55.9MB → 6MB) — cover_image e acum mic (câteva zeci de KB), sigur de inclus în lista generală.
       // research_links.images rămâne EXCLUS din lista generală (mai multe poze per link, tot ar aduna
       // câțiva MB) — se aduce separat, o singură dată per dosar, când chiar îl deschizi (hydrate_project).
-      const projects=await supa('GET','research_projects?select=id,title,acquisition_price,supplier,verdict,profit_estimated,margin_estimated,max_buy_price,notes,listing_status,listing,cover_image,created_at,updated_at&order=updated_at.desc&limit=50');
+      // #877 — ?lite=1: fără `listing` complet și fără `cover_image` (≈1,6 MB din 2,15 MB la 50 de dosare). Doar un rezumat mic al anunțului
+      // (din JSON, citit de PostgREST); anunțul + coperta vin prin `get_full`, DOAR pentru dosarele schimbate (aplicația le ține în IndexedDB după updated_at).
+      const lite=String(req.query?.lite||'')==='1';
+      const projects=await supa('GET','research_projects?select=id,title,acquisition_price,supplier,verdict,profit_estimated,margin_estimated,max_buy_price,notes,listing_status,'+(lite?'l_title:listing->>title,l_pnk:listing->>emag_pnk,l_finished:listing->>finished_at,l_produs:listing->>produs_id':'listing,cover_image')+',created_at,updated_at&order=updated_at.desc&limit=50');
+      if(lite)projects.forEach(p=>{p.listing_sum={title:p.l_title||'',emag_pnk:p.l_pnk||'',finished_at:p.l_finished||'',produs_id:p.l_produs||''};p._lite=true;delete p.l_title;delete p.l_pnk;delete p.l_finished;delete p.l_produs;});
       // finalizat e o coloană nouă (migration_research_finalizat.sql) — cerută separat, cu fallback la
       // false pentru toate dacă migrarea nu a fost încă rulată, ca lista principală de dosare să NU se
       // rupă din cauza unei coloane lipsă (același tipar de reziliență ca la comenzi_stoc/activitate_stoc).
@@ -477,6 +481,13 @@ module.exports=async function handler(req,res){
     }
     if(req.method!=='POST')return res.status(405).json({error:'Metodă nepermisă'});
     const body=typeof req.body==='string'?JSON.parse(req.body||'{}'):(req.body||{});
+    if(body.action==='get_full'){
+      // #877 — anunțul complet + coperta pentru câteva dosare (max. 20 pe cerere), cerute de aplicație doar când updated_at s-a schimbat.
+      const ids=(Array.isArray(body.ids)?body.ids:[]).map(Number).filter(n=>n>0).slice(0,20);
+      if(!ids.length)return res.status(200).json({projects:[]});
+      const rows=await supa('GET',`research_projects?select=id,listing,cover_image,updated_at&id=in.(${ids.join(',')})`);
+      return res.status(200).json({projects:rows||[]});
+    }
     if(body.action==='hydrate_project'){
       // Aduce imaginile (cover_image + research_links.images) pentru UN singur dosar — apelat doar
       // când utilizatorul chiar deschide/expandează acel dosar, nu pentru toată lista deodată.
