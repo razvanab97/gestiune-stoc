@@ -82,7 +82,7 @@ sender AB HOMES
   }
 
   console.log('\n— Integrare în index.html —');
-  eq('ambele fluxuri de citire (PDF ales manual + dosar) cheamă pasul ÎNAINTE de AI',(src.match(/await awbResolveByKnownAwb\(awbTasks,t=>!t\.p\);/g)||[]).length,2);
+  eq('ambele fluxuri de citire (PDF ales manual + dosar) cheamă pasul ÎNAINTE de AI',(src.match(/await awbResolveByKnownAwb\(awbTasks,t=>!t\.p\|\|\(t\.p\.acsGrLabel&&!t\.p\.comandaId\)\);/g)||[]).length,2);   // #876: și eticheta ACS Grecia fără potrivire
   eq('…și DUPĂ AI, pentru un cod citit greșit drept AWB',(src.match(/awbResolveByKnownAwb\(awbTasks,t=>!t\.p\|\|!awbLooksPlausible\(t\.p\.awb,t\.p\.courier\)\)/g)||[]).length,2);
   eq('AWB suplimentar: comanda neîmpachetată e readusă în coada de azi (staff_trimis_at)',/pcomAddExtraAwbIfNeeded\(p\.comandaId,platforma,p\.awb\)\)\{[\s\S]{0,700}staff_trimis_at:nowIso/.test(src),true);
   eq('etichetă fără „N/M” nu mai scrie awb_lot:null peste numărul salvat (ambele PATCH-uri)',(src.match(/awb_lot:p\.lot\|\|null/g)||[]).length,0);

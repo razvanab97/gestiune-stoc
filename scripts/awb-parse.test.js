@@ -5,7 +5,7 @@ const fs=require('fs'),path=require('path');
 const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const grab=n=>{let i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',src.indexOf(')',i));for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1);}}throw new Error('neînchis '+n);};
 const cst=n=>{const m=src.match(new RegExp('const '+n+'=.*?;\\n','s'));if(!m)throw new Error('lipsește '+n);return m[0];};
-const code=[cst('AWB_CANCEL_RE'),cst('AWB_KNOWN_FALSE_POSITIVES'),cst('AWB_RECIPIENT_HDR_RE'),...['awbLooksCanceled','awbNorm','awbLooksPlausible','awbFromFilename','awbApplyFilenameOrderId','parseAwbLabelText'].map(grab)].join('\n')+';return{awbLooksCanceled,parseAwbLabelText,awbLooksPlausible,awbFromFilename,awbApplyFilenameOrderId};';
+const code=[cst('AWB_CANCEL_RE'),cst('AWB_KNOWN_FALSE_POSITIVES'),cst('AWB_RECIPIENT_HDR_RE'),...['awbLooksCanceled','awbNorm','awbLooksPlausible','awbFromFilename','awbApplyFilenameOrderId','parseAcsGrLabel','parseAwbLabelText'].map(grab)].join('\n')+';return{awbLooksCanceled,parseAwbLabelText,awbLooksPlausible,awbFromFilename,awbApplyFilenameOrderId};';
 const A=new Function(code)();
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 

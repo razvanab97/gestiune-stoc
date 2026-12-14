@@ -6534,6 +6534,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:876,date:'2026-12-14',text:'Asociază AWB-uri — eticheta ACS / DPD Grecia (comenzile Trendyol din Grecia) e citită acum direct, fără AI, cerut direct: „învață să asociezi și acest tip de AWB”. Eticheta nu are numărul comenzii, așa că până acum trecea prin AI și ieșea „potrivire nume+sumă 0%, verifică” (chiar și când comanda era cea corectă). Acum se citesc sigur, de pe etichetă: AWB-ul DPD (814…, la fel ca în bază), numărul ACS, destinatarul, telefonul și suma COD. Comanda se găsește: (1) după AWB, dacă e deja salvat pe o comandă (DPD sau ACS — și pe comenzile vechi, căutate în bază); (2) altfel după numele destinatarului, DOAR printre comenzile din Grecia fără AWB (inclusiv cele „Neinclus”), cu nume în greacă sau latină; suma COD departajează doar 2 comenzi ale aceluiași client (COD-ul nu e mereu totalul comenzii). Același client cu 2 comenzi fără sumă potrivită sau un singur cuvânt comun în nume → nu ghicește, rămâne de asociat manual (căutarea pornește pe Trendyol). Mesajul arată „ACS Grecia „nume”, sumă — potrivire nume 100%” (fără „verifică” la potrivirea completă). Reparat și „0%” afișat greșit la potrivirile AI după nume. Verificat pe toate cele 12 etichete ACS reale din arhivă (12/12 citite complet, toate la comanda corectă, zero apeluri AI). Test: node scripts/awb-acs-gr.test.js.'},
   {n:875,date:'2026-12-13',text:'Galerie AI — butoanele de copiere rămân marcate după ce le apeși, cerut direct: „când se apasă pe copy, să rămână selectat, să știm că a fost apăsat și care”. „📋 Copiază prompt” (pe fiecare cadru), „📋 1–4” / „📋 5–8” și „📋 Copiază toate” devin verzi, cu „✓” („✓ Copiat”, „✓ 5–8”, „✓ Copiate toate”), iar la trecerea cu mouse-ul vezi și când le-ai copiat. „Copiază toate” și „1–4 / 5–8” marchează și cardurile cadrelor pe care le-au copiat. Marcajele se salvează pe dosar (rămân după reîncărcare); un plan nou pornește curat, iar „↻ Recreează doar cadrele Vinted” le golește doar pe cele Vinted. Butoanele rămân apăsabile — poți copia din nou oricând.'},
   {n:874,date:'2026-12-13',text:'Research — cerculeț de progres al produsului, în timp real, + „✅ Finalizează produsul”, cerut direct: „un cerculeț în care să vedem în timp real la cât la sută este anunțul… cei 6 pași, apoi titlul, descrierea, EAN, prețul…, galeria, prompturile, pozele din calculator (8 = aproape maxim), descrierea amplă cu poze (~90%), link public (95–99%)… și un buton Finalizează produs, că nu avem tot timpul PNK-uri, apoi Închide dosarul ca să se ducă în istoric”. (1) În antetul fiecărui dosar, lângă verdict: cerc cu procentul, care se actualizează singur. Ponderi: pașii 1–5 ai dosarului 40% · „Gata de eMAG” (titlu, categorie, descriere, poze, EAN, cod, preț, dimensiuni, greutate, producător) 20% · planul galeriei 5% · prompturile copiate 5% · pozele pentru eMAG 10% (8 = maxim) · descrierea amplă cu poze 10% (≈90%) · linkul public copiat 5% (≈95%) · produsul în Inventar 2% (≈97%). 100% doar la finalizare. Click pe cerc = lista cu ce e gata (✓), pe jumătate (◐) și ce lipsește (○), cu punctele fiecărui pas. (2) „✅ Finalizează produsul” lângă „📤 L-am postat pe eMAG” (și în pasul 6 al dosarului): pentru produsele fără PNK — produsul trece la 100%, pasul 6 se bifează; apoi apare „☑ Închide dosarul”, care îl mută în istoric (Finalizate).'},
   {n:873,date:'2026-12-13',text:'Anunț eMAG — lângă „🔗 Link public produs” apar acum și prețurile, cerut direct: „tot acolo să scrie și prețul de achiziție și prețul recomandat”. Cipuri: Achiziție (din dosar) · Recomandat eMAG (verde) · Recomandat Trendyol (portocaliu, doar dacă diferă) — prețuri cu TVA, din exact același calcul ca în dosar (din prețurile concurenței, niciodată sub pragul minim de profit). Click pe un cip = copiază cifra (ex. „61,55”), gata de lipit în formularul eMAG. Apar doar la anunțurile dintr-un dosar cu preț de achiziție.'},
@@ -27753,7 +27754,7 @@ async function awbTryNameAmountFallback(p){
   if(!match||match.ambiguous)return null;
   const rows=match.pending?pendingImportRowSnapshot(match.comandaId):await dbGet(`platforma_comenzi?comanda_id=eq.${match.comandaId}&select=id,platforma,client_nume,produs_nume,awb`);
   if(!rows.length)return null;
-  return{...p,comandaId:match.comandaId,rows,_pendingMatch:match.pending,aiNameMatch:true};
+  return{...p,comandaId:match.comandaId,rows,_pendingMatch:match.pending,aiNameMatch:true,matchScore:match.matchScore};
 }
 // Fiecare produs recunoscut intră DIRECT în pcImpParsed — exact ca o linie eMAG/Trendyol — și apare
 // imediat în ACEEAȘI previzualizare cu grid pe 5 coloane (linia despărțitoare „👕 Vinted”), cerut
@@ -34263,6 +34264,58 @@ function awbLooksPlausible(awb,courier){
   if(/furgefutar|foxpost/i.test(String(courier||''))&&!/^Z\d{9,10}$/.test(a))return false;
   return true;
 }
+// #876 — eticheta ACS / DPD Grecia (Trendyol GR), cerut direct: „învață să asociezi și acest tip de AWB”. Nu are numărul comenzii.
+// Pe ea: AWB-ul DPD (11 cifre, „814…”, și în codul de bare „0 008 143 195 280 5”), numărul ACS (10 cifre, sub „Αρ.Αποστολής”),
+// destinatarul („ΠΑΡΑΛΗΠΤΗΣ …”), telefonul lui și, uneori, suma „Ποσό/COD … €”. AWB principal = cel DPD (ca în bază, din noiembrie);
+// numărul ACS rămâne `awbAlt`, folosit doar la recunoașterea unei etichete deja asociate (unele comenzi vechi îl au salvat pe el).
+function parseAcsGrLabel(text){
+  const t=String(text||'');
+  if(!/ΠΑΡΑΛΗΠΤΗΣ/.test(t)||!(/Αρ\.?\s*Αποστολής/.test(t)||/ACS\s+AEE/i.test(t)))return null;
+  let dpd=(t.match(/^\s*(81\d{9})(?!\d)/m)||[])[1]||'';
+  if(!dpd){const b=t.match(/^\s*\d\s*-\s*((?:\d\s*){12,16})-/m);if(b){const d=b[1].replace(/\s+/g,'').replace(/^0+/,'');if(/^8\d{10}$/.test(d))dpd=d;}}
+  const acs=(t.match(/Αρ\.?\s*Αποστολής[^\n]*\n\s*(\d{10})(?!\d)/)||[])[1]||'';
+  const awb=dpd||acs;if(!awb)return null;
+  const ri=t.search(/ΠΑΡΑΛΗΠΤΗΣ/),after=t.slice(ri);
+  const destinatar=((after.match(/ΠΑΡΑΛΗΠΤΗΣ[ \t]*:?[ \t]*([^\n]+)/)||[])[1]||'').replace(/\s{2,}.*$/,'').trim();
+  const destinatarPhone=(after.match(/Τηλ\.?\s*(\+?\d{8,15})(?!\d)/)||[])[1]||'';
+  const ci=t.search(/Ποσό\s*\/\s*COD/i),codM=ci>=0?t.slice(ci,ri>ci?ri:undefined).match(/(\d+[.,]\d{2})\s*€/):null;
+  const r={acsGrLabel:true,courier:'ACS',awb,destinatar,destinatarPhone};
+  if(dpd&&acs&&acs!==dpd)r.awbAlt=acs;
+  if(codM)r.suma=Number(codM[1].replace(',','.'));
+  return r;
+}
+// Comanda Trendyol Grecia a etichetei ACS: (1) AWB-ul (DPD sau ACS) deja salvat pe o comandă → aceea, sigur; (2) altfel numele destinatarului,
+// DOAR printre comenzile din Grecia fără AWB real (comise sau „Neinclus”), cu suma COD ca departajare (nu filtru: COD-ul ≠ totalul comenzii, #713).
+// Prag 0.5 + verificare de ambiguitate, ca la Cargus eMAG (#809: un singur cuvânt comun nu e dovadă).
+function pcomIsGrOrder(o){
+  const t=String(o&&o.tara||'').toUpperCase();if(t)return t==='GR';
+  return o&&o.platforma==='trendyol'&&String(o.moneda||'').toUpperCase()==='EUR';
+}
+function resolveAcsGrLabelMatch(p){
+  const keys=[p.awb,p.awbAlt].map(awbNorm).filter(Boolean);
+  const hasKey=o=>[o.awb,...(Array.isArray(o.awbExtra)?o.awbExtra:[])].some(a=>a&&keys.includes(awbNorm(a)));
+  const exactHit=PCOM.find(o=>!o.anulata&&hasKey(o)&&!pcomAwbIsOrderNumber(o));
+  if(exactHit)return{...p,awb:awbNorm(exactHit.awb)===awbNorm(p.awbAlt)?p.awbAlt:p.awb,comandaId:exactHit.comandaId,acsExact:true};
+  const exactPendingHit=pcImpParsed.find(it=>!it._committedId&&it.awb&&keys.includes(awbNorm(it.awb)));
+  if(exactPendingHit)return{...p,comandaId:exactPendingHit.comandaId,_pendingMatch:true,acsExact:true};
+  const groups=new Map(),add=(o,pending,nume,total)=>{
+    const k=o.platforma+'|'+o.comandaId,g=groups.get(k)||{comandaId:o.comandaId,pending,nume:'',total:0};
+    g.total+=total;if(nume)g.nume=nume;groups.set(k,g);
+  };
+  PCOM.filter(o=>pcomIsGrOrder(o)&&!pcomHasRealAwb(o)&&!o.anulata&&!o.impachetat).forEach(o=>add(o,false,o.clientNume,Number(o.pretTotalCuTva)||0));
+  pcImpParsed.filter(it=>!it._committedId&&pcomIsGrOrder(it)&&!pcomHasRealAwb(it)).forEach(it=>add(it,true,it.clientNume,Number(it.pretTotalCuTva)||0));
+  const scored=[...groups.values()].map(g=>{
+    const name=safeNameScore(p.destinatar,g.nume),amountOk=p.suma!=null&&Math.abs(g.total-p.suma)<=Math.max(0.5,g.total*0.03);
+    return{g,name,score:name+(amountOk&&name>=0.5?0.1:0)};
+  }).filter(x=>x.name>=0.5).sort((a,b)=>b.score-a.score);
+  const best=scored[0];
+  if(!best)return p;
+  const second=scored[1];
+  if(second&&second.score>=best.score-0.05&&second.g.comandaId!==best.g.comandaId)return{...p,acsGrAmbiguous:true};
+  return best.g.pending
+    ?{...p,comandaId:best.g.comandaId,_pendingMatch:true,matchScore:best.name}
+    :{...p,comandaId:best.g.comandaId,matchScore:best.name};
+}
 function parseAwbLabelText(text){
   const canceled=awbLooksCanceled(text);
   // Trendyol 3P cross-border (BoxNow BG/GR) — etichetă FAN Courier de hub: „Content: <comandă>" + codul FAN „7000…001F6821".
@@ -34270,6 +34323,9 @@ function parseAwbLabelText(text){
   // etichetă — date reale din bază (23.11.2026). Acum: determinist, mereu codul FAN complet, comanda din „Content".
   const fanHubM=/Scaneaza\s+codul\s+FAN\s+Courier/i.test(text)&&text.match(/\bContent:\s*(\d{9,12})\b/i),fanHubAwb=text.match(/\b(7000\d{9}\d{3}F\d{3,5})\b/);
   if(fanHubM&&fanHubAwb)return canceled?{courierCanceled:true,awb:fanHubAwb[1]}:{awb:fanHubAwb[1],comandaId:fanHubM[1],courier:'FAN Courier / BoxNow'};
+  // #876 — ACS / DPD Grecia (Trendyol GR): fără număr de comandă; citită determinist (înainte cădea pe AI → „potrivire 0%, verifică”).
+  const acsGr=parseAcsGrLabel(text);
+  if(acsGr)return canceled?{courierCanceled:true,awb:acsGr.awb}:acsGr;
   // Curierul e reținut de-acum pe fiecare format (cerut direct — Staff arată numele curierului direct
   // pe card, înainte de AWB). Acest prim format („AWB: X / Continut: Y") e chiar formatul standard FAN
   // Courier — verificat direct pe date reale: o etichetă DPD/Trendyol (Unknown-78.pdf) conține totuși
@@ -34835,6 +34891,7 @@ function awbInferPlatformHint(p){
   if(!p)return'';
   if(p.cargusEmagLabel||p.cargusEmagAmbiguous||p.emagFoundUnmatched||p.emagHuLabel||p.emagHuAmbiguous||p.courier==='GLS')return'eMAG';
   if(p.vintedDigitalLabel||p.vintedAmbiguous||p.cargusClickCollectLabel)return'Vinted';
+  if(p.acsGrLabel||p.acsGrAmbiguous)return'Trendyol';
   return'';
 }
 // Aceeași idee ca awbInferPlatformHint, dar pe un rând DEJA SALVAT din staff_awb_erori (nu pe
@@ -35284,6 +35341,7 @@ async function awbReadTasksFromFiles(files,onProgress){
       if(p&&p.emagHuLabel)p=resolveEmagHuLabelMatch(p);
       if(p&&p.cargusClickCollectLabel)p=resolveCargusClickCollectMatch(p);
       if(p&&p.cargusEmagLabel)p=resolveCargusEmagLabelMatch(p);
+      if(p&&p.acsGrLabel)p=resolveAcsGrLabelMatch(p);
       // Un PDF ales manual are un nume de fișier, deci și DPD-ul fără „note:" poate fi
       // reconciliat când documentul a fost descărcat cu numărul comenzii la începutul numelui.
       if(p&&p.dpdNeedsFilenameId){const m=file.name.match(/^(\d{6,})/);p=m?{...p,comandaId:m[1]}:null;}
@@ -35304,7 +35362,7 @@ async function awbReadTasksFromFiles(files,onProgress){
   // între ele, deci rulate acum concurent, cu o limită (același tipar ca la generarea galeriei AI —
   // vezi GALLERY_MAX_CONCURRENT), nu toate deodată (ar risca limite de rată pe server).
   const AWB_AI_MAX_CONCURRENT=3;
-  await awbResolveByKnownAwb(awbTasks,t=>!t.p);   // #783: AWB deja salvat pe o comandă, găsit pe pagină
+  await awbResolveByKnownAwb(awbTasks,t=>!t.p||(t.p.acsGrLabel&&!t.p.comandaId));   // #783: AWB deja salvat pe o comandă, găsit pe pagină (#876: și eticheta ACS fără potrivire)
   const awbAiPending=awbTasks.filter(t=>!t.p);
   if(awbAiPending.length){
     let awbAiIdx=0,awbAiDone=0;
@@ -35609,6 +35667,7 @@ async function readAwbFolderPdfs(fromArchive){
           if(p&&p.emagHuLabel)p=resolveEmagHuLabelMatch(p);
           if(p&&p.cargusClickCollectLabel)p=resolveCargusClickCollectMatch(p);
           if(p&&p.cargusEmagLabel)p=resolveCargusEmagLabelMatch(p);
+          if(p&&p.acsGrLabel)p=resolveAcsGrLabelMatch(p);
           // Etichetă Vinted/GLS fără NICIO comandă nerezolvată de asociat (nu ambiguă — ambiguul rămâne
           // mai jos, la fel ca înainte) — vezi pcomCreateVintedLineFromLabel: creează direct o comandă
           // Vinted nouă în previzualizare, în loc să rămână doar o eroare „asociază manual”. Fișierul se
@@ -35642,7 +35701,7 @@ async function readAwbFolderPdfs(fromArchive){
     // între ele, deci rulate acum concurent, cu o limită (același tipar ca la generarea galeriei AI —
     // vezi GALLERY_MAX_CONCURRENT), nu toate deodată (ar risca limite de rată pe server).
     const AWB_AI_MAX_CONCURRENT=3;
-    await awbResolveByKnownAwb(awbTasks,t=>!t.p);   // #783: AWB deja salvat pe o comandă, găsit pe pagină
+    await awbResolveByKnownAwb(awbTasks,t=>!t.p||(t.p.acsGrLabel&&!t.p.comandaId));   // #783: AWB deja salvat pe o comandă, găsit pe pagină (#876: și eticheta ACS fără potrivire)
     const awbAiPending=awbTasks.filter(t=>!t.p);
     if(awbAiPending.length){
       let awbAiIdx=0,awbAiDone=0;
@@ -35931,6 +35990,8 @@ function renderAwbPreview(){
       else if(p.emagHuAmbiguous)msg=`⚠️ Etichetă eMAG Ungaria (Sameday) — „${esc(p.destinatarHu)}" (${esc(p.amountHuf)} FT) se potrivește la fel de bine cu MAI MULTE comenzi eMAG HU nerezolvate (AWB ${esc(p.awb)})`;
       else if(p.emagHuLabel)msg=`⚠️ Etichetă eMAG Ungaria (Sameday) — nicio comandă eMAG HU nerezolvată nu se potrivește cu „${esc(p.destinatarHu)}" (${esc(p.amountHuf)} FT, AWB ${esc(p.awb)})`;
       else if(p.cargusClickCollectLabel)msg=`⚠️ Etichetă Cargus Click & Collect — niciun cod de comandă Vinted nu corespunde cu „${esc(p.awb)}"`;
+      else if(p.acsGrAmbiguous)msg=`⚠️ Etichetă ACS Grecia (Trendyol) — „${esc(p.destinatar)}" se potrivește la fel de bine cu MAI MULTE comenzi din Grecia nerezolvate (AWB ${esc(p.awb)})`;
+      else if(p.acsGrLabel)msg=`⚠️ Etichetă ACS Grecia (Trendyol) — nicio comandă din Grecia fără AWB nu se potrivește cu destinatarul „${esc(p.destinatar)}"${p.destinatarPhone?` (${esc(p.destinatarPhone)})`:''} (AWB ${esc(p.awb)})`;
       else if(p.cargusEmagAmbiguous)msg=`⚠️ Etichetă Cargus (eMAG) — „${esc(p.destinatar)}" se potrivește la fel de bine cu MAI MULTE comenzi eMAG nerezolvate (AWB ${esc(p.awb)})`;
       else if(p.cargusEmagLabel)msg=`⚠️ Etichetă Cargus (eMAG) — nicio comandă eMAG nerezolvată nu se potrivește cu destinatarul „${esc(p.destinatar)}"${p.destinatarPhone?` (${esc(p.destinatarPhone)})`:''} (AWB ${esc(p.awb)})`;
       // Citire AI (orice limbă), fără număr de comandă pe etichetă — vezi aiFallbackAwbMatch/
@@ -35959,6 +36020,8 @@ function renderAwbPreview(){
       :p.emagHuLabel&&p.matchScore?` <span style="color:var(--t3)">(eMAG Ungaria „${esc(p.destinatarHu)}", ${esc(p.amountHuf)} FT — potrivire nume ${Math.round(p.matchScore*100)}%, verifică)</span>`
       :p.cargusClickCollectLabel?` <span style="color:var(--t3)">(Cargus Click & Collect — potrivire exactă după cod)</span>`
       :p.cargusEmagLabel&&p.matchScore?` <span style="color:var(--t3)">(Cargus eMAG „${esc(p.destinatar)}"${p.destinatarPhone?`, ${esc(p.destinatarPhone)}`:''} — potrivire nume ${Math.round(p.matchScore*100)}%, verifică)</span>`
+      :p.acsGrLabel&&p.acsExact?` <span style="color:var(--t3)">(ACS Grecia — AWB deja salvat pe comandă)</span>`
+      :p.acsGrLabel&&p.matchScore?` <span style="color:var(--t3)">(ACS Grecia „${esc(p.destinatar)}"${p.suma!=null?`, ${esc(p.suma)} €`:''} — potrivire nume ${Math.round(p.matchScore*100)}%${p.matchScore<1?', verifică':''})</span>`
       :p.aiNameMatch?` <span style="color:var(--t3)">(AI, orice limbă — „${esc(p.aiClientNume||'?')}" — potrivire nume+sumă ${Math.round((p.matchScore||0)*100)}%, verifică)</span>`
       :p.aiExtracted?` <span style="color:var(--t3)">(citit de AI, orice limbă)</span>`:'';
     // Comandă încă necomisă (vezi resolveVintedDigitalLabelMatch/resolveCargusClickCollectMatch) — AWB-ul
