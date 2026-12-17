@@ -73,9 +73,11 @@ async function main(){
    await Promise.all([A.api.pcomApplyPackedPending('ready'),B.api.pcomApplyPackedPending('ready')]);
    eq('marcarea condiționată: fiecare linie scade stocul o singură dată',[A.db.moves.length+B.db.moves.length,stock(A.db,1),stock(A.db,3)],[3,7,3]);}
 
-  console.log('\n— Anulare la confirmare —');
+  console.log('\n— Fără fereastră de confirmare la „Aplică import” (#882) —');
   {const {db,ctx,api}=makeEnv(rows,prods);ctx.confirmAnswers.push(false);await api.applyPcomImport();
-   eq('„Nu” → nimic aplicat',db.rows.filter(r=>r.efecte_aplicate===true).length,1);}
+   eq('„Aplică import” nu mai întreabă: cele 3 recente se aplică direct (un „Nu” rămas în coadă nu e consumat)',[db.rows.filter(r=>r.efecte_aplicate===true&&r.id<7).map(r=>r.id),ctx.confirmAnswers.length],[[1,2,3],1]);
+   ctx.confirmAnswers.length=0;ctx.confirmAnswers.push(false);await api.pcomApplyPackedPending('old');
+   eq('… dar cele vechi (buton separat) cer în continuare confirmare',db.rows.find(r=>r.id===4).efecte_aplicate,false);}
 
   console.log('\n— Banda din pagină —');
   {const {api,el}=makeEnv(rows,prods);await api.pcomLoadPackedPending(true);const h=el('pcx-packed-pending').innerHTML;
@@ -85,10 +87,12 @@ async function main(){
   console.log('\n— Marketplace ales (#815) —');
   {const mrows=[R(1),R(2,{platforma:'trendyol',comanda_id:'T2'}),R(3,{platforma:'vinted',comanda_id:'V3'})];
    const {db,api,el}=makeEnv(mrows,prods);
-   await api.applyPcomImport();
-   eq('pe eMAG se aplică DOAR rândul eMAG; Trendyol și Vinted rămân neatinse',db.rows.filter(r=>r.efecte_aplicate===true).map(r=>r.platforma),['emag']);
+   await api.pcomApplyPackedPending('ready');
+   eq('„Aplică acum” din bandă: DOAR marketplace-ul ales (eMAG)',db.rows.filter(r=>r.efecte_aplicate===true).map(r=>r.platforma),['emag']);
    const btns=el('pcx-mkt').innerHTML;
-   eq('butoanele arată ce mai e de aplicat pe celelalte',[btns.includes('data-mkt="trendyol"'),/Trendyol[\s\S]*?🧾 1 de aplicat/.test(btns),/Vinted &amp; OLX|Vinted & OLX/.test(btns)],[true,true,true]);}
+   eq('butoanele arată ce mai e de aplicat pe celelalte',[btns.includes('data-mkt="trendyol"'),/Trendyol[\s\S]*?🧾 1 de aplicat/.test(btns),/Vinted &amp; OLX|Vinted & OLX/.test(btns)],[true,true,true]);
+   await api.applyPcomImport();
+   eq('#882: „Aplică import” de pe eMAG aplică împachetatele de pe TOATE marketplace-urile',db.rows.filter(r=>r.efecte_aplicate===true).map(r=>r.platforma).sort(),['emag','trendyol','vinted']);}
 
   const ri=process.argv.indexOf('--real');
   if(ri>0){console.log('\n— Date reale —');
