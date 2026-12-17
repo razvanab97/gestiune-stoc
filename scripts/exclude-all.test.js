@@ -4,7 +4,7 @@
 const fs=require('fs'),path=require('path');
 const src=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const grab=n=>{let i=src.indexOf('async function '+n+'(');if(i<0)i=src.indexOf('function '+n+'(');if(i<0)throw new Error('lipsește '+n);let d=0,j=src.indexOf('{',i);for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(d===0)return src.slice(i,k+1)}}};
-const code='let pcomExcluding=false;\nlet PCOM_IDX=null;\n'+['pcomRowById','pcomExcludeProtection','excludeAllPcom','uncommitPcomLine'].map(grab).join('\n');
+const code='let pcomExcluding=false;\nlet PCOM_IDX=null;\n'+['pcomRowById','pcomExcludeProtection','excludeAllPcom','pcomDeleteUnappliedRow','uncommitPcomLine'].map(grab).join('\n');
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 function world(opts={}){
   const log=[];
@@ -24,7 +24,8 @@ function world(opts={}){
   const env={PCOM,pcImpParsed,pcxLineInMkt:()=>true,
     toast:(m,t)=>log.push(['toast',t||'ok',m]),confirm:m=>{log.push(['confirm',m]);return opts.confirm!==false;},
     renderPcomImportPreview(){},
-    dbDelete:async p=>{const id=Number(p.match(/id=eq\.(\d+)/)[1]);log.push(['DELETE',id]);if(id===opts.failId)throw new Error('rețea');return[];},
+    dbDelete:async p=>{const id=Number(p.match(/id=eq\.(\d+)/)[1]);log.push(['DELETE',id]);if(id===opts.failId)throw new Error('rețea');return[{id}];},   // #881: PostgREST întoarce rândul șters (Prefer: return=representation)
+    dbGet:async()=>[],
     console:{error(){}}};
   const keys=Object.keys(env);
   return{log,PCOM,pcImpParsed,api:new Function(...keys,code+';return {excludeAllPcom,uncommitPcomLine}')(...keys.map(k=>env[k]))};

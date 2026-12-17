@@ -6537,6 +6537,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:881,date:'2026-12-17',text:'Comenzi Platforme: o comandă deja APLICATĂ (stoc scăzut, în Jurnal) nu mai poate fi ștearsă din bază prin „Neinclus” sau ✕. Cazul real: 4 comenzi Vinted din 15.12 au fost aplicate corect, dar un tab rămas deschis de dinainte de aplicare avea încă liniile; la salvare s-au legat de comenzile deja aplicate, iar debifarea lor le-a șters din bază (stocul rămânea scăzut, dar comenzile dispăruseră din Staff și din profit, iar liniile reveneau „de importat” — importul lor ar fi scăzut stocul a doua oară). Acum ștergerea se face doar dacă stocul comenzii NU a fost aplicat (verificat direct în bază), iar copiile din previzualizare ale comenzilor deja aplicate se scot singure (🧹). Cele 4 comenzi au fost puse la loc (stocul neatins) și trimise în Staff.'},
   {n:879,date:'2026-12-14',text:'Galeria AI pe SSD + migrarea pozelor AI din bază, continuare la #877/#878. (1) Cu folderul de produse legat, pozele generate în aplicație NU se mai salvează în baza de date (ai_images, ~1 MB fiecare): vin direct de la server și se scriu în folderul produsului — „2. Emag/galerie_foto_N_….png”, iar cadrele Vinted în folderul produsului („vinted_foto_N_….png”). La fel „📤 Încarcă” / „Înlocuiește” (poza adusă din ChatGPT): rămâne originalul pe SSD. Verificarea AI primește poza direct (JPEG 1024 px), nu prin link; „⬇ Descarcă toate” citește din folder. Trimise în fișa din Inventar, pozele locale se urcă o dată, comprimate. Fără folder legat, totul merge ca înainte. (2) Capturile de pe linkurile unui dosar (până la ~2 MB pe dosar) se țin în browser după data modificării — o redeschidere nu mai costă trafic. (3) Script de migrare scripts/migrate-ai-images.js, în pași: fără argumente = doar raport (rulat azi: 275 de poze, ~279 MB; 94 folosite — 51 în anunțuri, 43 în Inventar — de urcat comprimate, ~26 MB; 181 nefolosite nicăieri, doar export local); --apply = export toate pe Desktop + urcare comprimată a celor folosite + înlocuirea linkurilor (nimic șters); --verify; --clear golește pozele din bază DOAR cu acordul tău, după verificare. Neaplicat încă.'},
   {n:878,date:'2026-12-14',text:'Research — pozele de lucru stau pe SSD, nu în Supabase, cerut direct: „pozele de lucru din Research stau LOCAL… în Supabase ajung doar pozele finale pentru eMAG, comprimate”. (1) În „Poze selectate”, bara „💾 Poze locale”: „📁 Leagă folderul de produse” (ex. „05 Vinted - de listat”, o singură dată; la o sesiune nouă doar „🔓 Permite accesul”). Folderul produsului (BZ…/V…) se alege singur după titlu când potrivirea e clară (verificat pe toate cele 31 de dosare cu folder), altfel din listă, sau „➕ Folder nou” (cu „1. poze platforma” și „2. Emag”). (2) Pozele din calculator / clipboard / trase peste secțiune NU se mai urcă: se scriu în „2. Emag” (sau, dacă fișierul e deja în folderul produsului, rămâne acolo), iar în dosar se salvează doar referința. Se afișează din miniaturi de ~400 px ținute în browser, cu rezoluția reală a originalului. (3) Urcarea doar la final: „🔗 Link public produs”, „⬆ Urcă pentru eMAG (N)” sau „Gata de eMAG” urcă DOAR pozele folosite (primele 8 + cele din descriere), JPEG 1600 px (~200–300 KB), o singură dată per poză, cu confirmare „Urc N poze, ~X MB”. Originalele rămân pe SSD, iar pe ecran pozele urcate se văd tot din miniatura locală. (4) Fără folder legat (sau în Safari): banner „⚠ Poze locale indisponibile” și nicio urcare automată — doar dacă accepți, comprimate. „🎨 Recreează cu AI” pe o poză locală o urcă o dată, comprimată; pagina publică ignoră pozele încă neurcate. Pozele vechi din Storage rămân neatinse. Test: node scripts/research-local-images.test.js + python3 scripts/research-local-images.browser.py.'},
   {n:877,date:'2026-12-14',text:'Trafic Supabase mai mic (Free: 79% din trafic, 77% din bază pe 14.12), cerut direct. (1) Dosarele Research nu se mai încarcă la pornirea aplicației, doar la intrarea în Research / Generator / link de dosar. (2) Lista de dosare vine fără anunțurile complete și fără coperți: 460 KB în loc de 2,15 MB; anunțurile și coperțile se țin în browser și se cer de la server DOAR pentru dosarele schimbate de la ultima vizită (după data modificării). (3) Cache Vercel pentru pozele AI (/api/ai-image, înainte ~1 MB citit din bază la FIECARE afișare), pentru proxy-ul de poze (fiecare afișare a unei poze din „Poze selectate” o descărca din nou din Storage; acum o dată — pozele din Storage, care nu se schimbă niciodată, se țin un an și în browser) și pentru pagina publică a produsului (2 minute). (4) „📶 Trafic Supabase estimat azi” în Research (lângă „↻ Reîncarcă”): suma răspunsurilor aplicației din acest calculator, pe categorii la trecerea cu mouse-ul — ca să vedem efectul. Test: node scripts/research-local-images.test.js.'},
@@ -24482,11 +24483,15 @@ function lastApplyThreshold(){const d=new Date();d.setHours(22,0,0,0);if(d>new D
 // PCOM ține doar ~1.000 de rânduri recente, deci lipsa din memorie NU e dovadă: totul se confirmă întâi în bază.
 let pcomDeadCopiesAt=0,pcomDeadCopiesBusy=false;
 async function pcomPruneDeadCopies(force){
-  if(!sbReady||pcomDeadCopiesBusy||pcomApplyInFlight)return 0;
+  const busyNow=()=>pcomApplyInFlight||(typeof pcomExcluding!=='undefined'&&pcomExcluding);   // nu în timpul unei bucle pe indici (Aplică / Debifează tot)
+  if(!sbReady||pcomDeadCopiesBusy||busyNow())return 0;
   if(!force&&Date.now()-pcomDeadCopiesAt<10*60000)return 0;
+  // #881: și liniile NELEGATE (fără _committedId) a căror comandă e deja aplicată în bază — copie dintr-un tab/browser rămas deschis de dinainte
+  // de „Aplică import” (4 comenzi Vinted din 15.12 apăreau din nou „de importat”). Liniile legate de un rând aplicat rămân ca înainte („Stoc deja scăzut”).
   const cand=pcImpParsed.filter(x=>x&&x._committedId&&!pcomRowById(x._committedId));
+  const unlinked=pcImpParsed.filter(x=>x&&!x._committedId&&!x._cancelledId&&x.comandaId&&(x.produsId!=null||x.pnk));
   pcomDeadCopiesAt=Date.now();
-  if(!cand.length)return 0;
+  if(!cand.length&&!unlinked.length)return 0;
   pcomDeadCopiesBusy=true;
   try{
     const chunks=(a,n)=>{const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o;};
@@ -24496,15 +24501,15 @@ async function pcomPruneDeadCopies(force){
       (rows||[]).forEach(r=>alive.add(String(r.id)));
     }
     const dead=cand.filter(x=>!alive.has(String(x._committedId)));
-    if(!dead.length)return 0;
+    const check=[...dead,...unlinked];
     const same=[];
-    for(const ch of chunks([...new Set(dead.map(x=>String(x.comandaId||'')).filter(Boolean))],60)){
+    for(const ch of chunks([...new Set(check.map(x=>String(x.comandaId||'')).filter(Boolean))],60)){
       const rows=await dbGet(`platforma_comenzi?comanda_id=in.(${ch.map(c=>'"'+encodeURIComponent(c)+'"').join(',')})&select=id,platforma,comanda_id,produs_id,pnk,efecte_aplicate`);
       same.push(...(rows||[]));
     }
-    const drop=new Set(dead.filter(x=>same.some(r=>r.efecte_aplicate===true&&r.platforma===(x.platforma||pcImpPlatforma)&&String(r.comanda_id)===String(x.comandaId)
+    const drop=new Set(check.filter(x=>same.some(r=>r.efecte_aplicate===true&&r.platforma===(x.platforma||pcImpPlatforma)&&String(r.comanda_id)===String(x.comandaId)
       &&((x.produsId!=null&&String(r.produs_id)===String(x.produsId))||(x.pnk&&r.pnk&&String(r.pnk)===String(x.pnk))))));
-    if(!drop.size||pcomApplyInFlight)return 0;
+    if(!drop.size||busyNow())return 0;
     pcImpParsed=pcImpParsed.filter(x=>!drop.has(x));
     try{savePcomImportState();}catch(e){}
     if(USE_PCOM_REDESIGN&&document.getElementById('pcx-orders-list'))pcxRenderOrders();else renderPcomImportPreview();
@@ -26707,12 +26712,16 @@ async function removePcomLine(idx){
   const it=pcImpParsed[idx];if(!it)return;
   // Linia poate fi deja confirmată (comandă reală creată de commitPcomLine, vizibilă în Staff) — mesajul
   // de confirmare și acțiunea trebuie să reflecte asta, altfel „Șterge" ar lăsa o comandă „agățată".
-  const msg=it._committedId
+  const applied=it._committedId&&pcomRowById(it._committedId)?.efecteAplicate;
+  const msg=applied
+    ?`Elimini linia „${it.titluExtern}" din previzualizare? Comanda e deja APLICATĂ (stoc scăzut, în Jurnal) — rămâne salvată, neatinsă.`
+    :it._committedId
     ?`Elimini linia „${it.titluExtern}"? Are deja o comandă creată (vizibilă în Staff) — se va șterge și ea, stocul nu a fost atins încă.`
     :`Elimini linia „${it.titluExtern}" din import? Nu se va aplica, nu se salvează nimic pentru ea.`;
   if(!confirm(msg))return;
   if(it._committedId){
-    try{await dbDelete(`platforma_comenzi?id=eq.${it._committedId}`);const i=PCOM.findIndex(o=>o.id===it._committedId);if(i>=0)PCOM.splice(i,1);}
+    // #881: ștergere condiționată — o comandă deja aplicată nu se șterge niciodată de aici (doar linia din previzualizare)
+    try{if(await pcomDeleteUnappliedRow(it._committedId)!=='applied'){const i=PCOM.findIndex(o=>o.id===it._committedId);if(i>=0)PCOM.splice(i,1);}}
     catch(e){console.warn('Nu s-a putut șterge comanda deja confirmată:',e);toast('Eroare la ștergerea comenzii — încearcă din nou','err');return;}
   }
   pcomFinDismissLines([it]);   // o comandă eMAG „finalizată, neînregistrată" eliminată de tine nu se mai readuce
@@ -26984,6 +26993,17 @@ async function commitPcomLine(idx,sendToStaff=true){
 // de asociere — direct pe `it`, ca o re-comitere ulterioară (commitPcomLine) să-l rescrie automat pe
 // comanda nou creată (vezi blocul `if(it.awb&&it._committedId)` de acolo). Dacă `PCOM` nu (mai) are
 // rândul, păstrăm orice avea deja `it` — niciun regres față de comportamentul dinainte.
+// #881 — bug real (4 comenzi Vinted din 15.12): un tab rămas deschis de dinainte de „Aplică import” avea încă liniile; la recomitere,
+// „există deja” le lega de rândul DEJA APLICAT, iar „Neinclus”/✕ ștergea apoi rândul cu totul — vânzarea (stoc scăzut, Jurnal) rămânea
+// fără comandă (nici Staff, nici profit), iar liniile reveneau „de importat”. Ștergerea e acum CONDIȚIONATĂ, atomic, în bază: doar rânduri
+// cu stocul neaplicat. 'deleted' | 'applied' (există, aplicat — nu se atinge) | 'gone' (nu mai există).
+async function pcomDeleteUnappliedRow(id){
+  const del=await dbDelete(`platforma_comenzi?id=eq.${id}&efecte_aplicate=not.is.true`);
+  if(Array.isArray(del)&&del.length)return'deleted';
+  const ex=await dbGet(`platforma_comenzi?id=eq.${id}&select=id,efecte_aplicate`);
+  if(Array.isArray(ex)&&ex.length){const r=pcomRowById(id);if(r)r.efecteAplicate=true;return'applied';}
+  return'gone';
+}
 async function uncommitPcomLine(idx){
   const it=pcImpParsed[idx];if(!it||!it._committedId||it._committing)return;
   const id=it._committedId;
@@ -26996,9 +27016,13 @@ async function uncommitPcomLine(idx){
       it.awbSourcePage=live.awbSourcePage??it.awbSourcePage??null;
       it.awbCourier=live.awbCourier||it.awbCourier||'';
     }
-    await dbDelete(`platforma_comenzi?id=eq.${id}`);
-    const i=PCOM.findIndex(o=>o.id===id);if(i>=0)PCOM.splice(i,1);
-    it._committedId=null;
+    if(await pcomDeleteUnappliedRow(id)==='applied'){   // #881: comanda e deja aplicată — rămâne în bază, linia se scoate la curățare
+      it.include=true;
+      toast('Comanda e deja aplicată (stoc scăzut, în Jurnal) — nu se mai debifează; rămâne salvată, neatinsă','err');
+    }else{
+      const i=PCOM.findIndex(o=>o.id===id);if(i>=0)PCOM.splice(i,1);
+      it._committedId=null;
+    }
   }catch(e){
     console.error('Nu s-a putut anula comanda:',e);
     toast('Eroare la anulare — încearcă din nou','err');
