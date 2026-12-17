@@ -110,4 +110,22 @@ eq('planul: întâi întrebările clientului, câte una pe poză; avantaj + dova
 eq('planul: povestea în 3 propoziții + rolul fiecărei poze + tonul uman (fără clișee); redactorul rulează după plan',[/"poveste":""/.test(grab('createGalleryPlan')),/"beat":""/.test(grab('createGalleryPlan')),/CUM SCRII \(foarte important\)/.test(grab('createGalleryPlan')),/await galleryPolishCopy\(projectId,true\)/.test(grab('createGalleryPlan')),/galleryPolishCopy\(projectId,false,btn\)/.test(grab('galleryPunchyCopy'))],[true,true,true,true,true]);
 {const A=mk([],listing,modelFull,{});const pool=A.galleryFactPool(1);
  eq('clișeul din plan nu ajunge pe poză (titlu / subtitlu goale → rămân casetele)',(c=>[c.headline,c.sub])(A.galleryResolveCopy({headline:'Stil futurist în fiecare detaliu',sub:'Perfect pentru orice ocazie',callouts:[{title:'Uși',lines:['Se deschid'],f:[pool[1].id],part:'door'}]},pool,new Set(),4)),['','']);}
+
+// ── #880: galeria cu 2 postări Vinted — grupurile de copiere și frameMeta pe un plan mixt eMAG + Vinted
+console.log('\n— #880: 2 postări Vinted în galerie —');
+{const lv=n=>{const i=src.indexOf('const '+n+'=');return src.slice(i,src.indexOf('\n',i)+1);};
+ const C=arr('GALLERY_VINTED_SLOTS')+arr('GALLERY_VINTED_SCENES')+arr('GALLERY_VINTED_HOMES')+lv('GALLERY_VINTED_LIGHTS')+lv('GALLERY_VINTED_ROLES')+lv('GALLERY_VINTED_SETS')+lv('GALLERY_VINTED_SIDE')+arr('GALLERY_VINTED_SPOTS')+lv('GALLERY_VINTED_TONE')+cst('GALLERY_RECENT_KEY');
+ const g={settings:{},plan:[]};
+ const V=new Function('__g',C+'const localStorage={getItem:()=>null,setItem:()=>{}};function galleryFor(){return __g}function updateGallerySetting(id,k,v){__g.settings[k]=v}'+
+  ['galleryRecentGet','galleryRecentPush','galleryIsVinted','galleryVintedSlotOf','galleryVintedRoleOfSlot','galleryVintedRoleOf','galleryVintedSetOf','galleryVintedScene','galleryVintedCam','galleryVintedFrames','galleryInGroup','galleryGroupCopyKey','galleryMetaKey','galleryMetaSave','galleryMetaApply'].map(grab).join('\n')+
+  ';return{galleryVintedFrames,galleryInGroup,galleryGroupCopyKey,galleryMetaSave,galleryMetaApply,galleryVintedSetOf}')(g);
+ let q=3;const r2=()=>{q=(q*9301+49297)%233280;return q/233280;};
+ const em=[1,2].map(p=>({position:p,type:'features',title:'Cadru '+p,concept:'why',mood:'lilac',scene_description:'scena '+p}));
+ g.plan=[...em,...V.galleryVintedFrames(3,['r'],{rnd:r2})];
+ eq('grupuri: eMAG (false), tot Vinted (true), Postarea 1 / Postarea 2 (număr)',[false,true,1,2].map(k=>g.plan.filter(f=>V.galleryInGroup(f,k)).length),[2,6,3,3]);
+ eq('chei de „copiat” separate pe postare (refacerea unei postări nu le șterge pe ale celeilalte)',[V.galleryGroupCopyKey(false),V.galleryGroupCopyKey(true),V.galleryGroupCopyKey(1),V.galleryGroupCopyKey(2),V.galleryGroupCopyKey(2,1,3)],['g:e:all','g:v:all','g:v1:all','g:v2:all','g:v2:1-3']);
+ V.galleryMetaSave(1);
+ const g2={settings:JSON.parse(JSON.stringify(g.settings)),plan:g.plan.map(f=>({position:f.position,type:f.type,title:f.title}))};V.galleryMetaApply(g2);
+ eq('după reîncărcare: eMAG își păstrează ideea/atmosfera/scena, Vinted postarea/locul/casa/lumina',g2.plan.map(f=>f.type==='vinted'?[f.vset,f.vspot,f.vhome,f.vlight]:[f.concept,f.mood,f.scene_description]),g.plan.map(f=>f.type==='vinted'?[f.vset,f.vspot,f.vhome,f.vlight]:[f.concept,f.mood,f.scene_description]));
+ eq('Copiază toate pe o postare: butonul cheamă grupul cu numărul ei; antetul „Vinted – Postarea N” + „Recreează doar setul acesta”',[/galleryCopyAllBtn\(projectId,s,na,/.test(grab('galleryInnerHtml').replace(/\s+/g,' ')),/Vinted – Postarea \$\{s\}/.test(grab('galleryInnerHtml')),/galleryRecreateVinted\(\$\{projectId\},\$\{s\}\)/.test(grab('galleryInnerHtml'))],[true,true,true]);}
 console.log(failed?`\n${failed} TESTE EȘUATE`:'\nToate testele au trecut.');process.exit(failed?1:0);

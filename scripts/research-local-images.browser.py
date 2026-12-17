@@ -85,13 +85,13 @@ async def main():
           await generateOneGalleryImage(pid,f);
           const l=listingData,m=l.local_images[rsxLocalHash(f.url)]||{};
           const dir=await rsxDir.getDirectoryHandle(l.local_folder),sub=await dir.getDirectoryHandle('2. Emag');const names=[];for await(const [k] of sub.entries())names.push(k);
-          const v={position:9,type:'vinted',title:'Pe pat',status:'generated',enabled:true};g.plan.push(v);
+          const v={position:9,type:'vinted',title:'Vinted — pe pat',status:'generated',enabled:true};g.plan.push(v);
           const file=new File([await (await fetch('data:image/png;base64,'+(await new Promise(r=>{const c=document.createElement('canvas');c.width=800;c.height=1000;c.toBlob(b=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(b)})}))) ).blob()],'chatgpt.png',{type:'image/png'});
           await replaceGalleryFrameImage(pid,1,{target:{files:[file],value:''}});
           const root=[];for await(const [k,h] of dir.entries())if(h.kind==='file')root.push(k);
-          return{url:f.url.slice(0,6),status:f.status,file:m.file,sub:m.sub,names:names.filter(n=>n.startsWith('galerie')),vurl:v.url.slice(0,6),vroot:root.filter(n=>n.startsWith('vinted'))}}""")
+          return{url:f.url.slice(0,6),status:f.status,file:m.file,sub:m.sub,names:names.filter(n=>n.startsWith('galerie')),vurl:v.url.slice(0,6),vroot:root.filter(n=>/^[12]-0\d-/.test(n))}}""")
         eq('generare AI cu folder legat: cerută cu store:false, scrisă în „2. Emag”, referință locală',[g['url'],g['status'],g['sub'],g['names']],['local:','generated','2. Emag',['galerie_foto_3_copil_in_parc.png']])
-        eq('„Înlocuiește” (poza din ChatGPT) pe un cadru Vinted: în folderul produsului, fără ai_images',[g['vurl'],g['vroot'],[c for c in aicalls if 'imageData' in c]],['local:',['vinted_foto_9_pe_pat.png'],[]])
+        eq('„Înlocuiește” (poza din ChatGPT) pe un cadru Vinted: în folderul produsului (#880: 1-01-coperta), fără ai_images',[g['vurl'],g['vroot'],[c for c in aicalls if 'imageData' in c]],['local:',['1-01-coperta.png'],[]])
         eq('serverul AI chemat o singură dată, cu store:false',aicalls,[{'store':False}])
         # fără folder legat: refuz fără acord
         n3=await pg.evaluate("(async()=>{rsxDir=null;await idbSet('kv','rsx_dir',null);rsxDirPerm='none';return await poolAddImageBlobs([window.__files[1]],'din calculator')})()")
