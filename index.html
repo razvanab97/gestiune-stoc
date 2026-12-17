@@ -6538,6 +6538,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:887,date:'2026-12-18',text:'Research → Vinted: mereu 3 + 3 cadre (Postarea 1 din dreapta + Postarea 2 din stânga, fiecare cu locul, casa și lumina ei). Cauza: la un dosar vechi (4 cadre Vinted, toate în Postarea 1), „↻ Recreează doar setul acesta” refăcea doar Postarea 1, iar Postarea 2 nu apărea deloc. Acum refacerea unui set creează și postarea lipsă, iar la deschiderea galeriei un dosar căruia îi lipsește o postare o primește automat (se adaugă doar cadrele noi, nimic existent nu se atinge). Reparat și un bug mai vechi găsit pe drum: setările galeriei (postarea, locul și casa fiecărui cadru Vinted, ideea cadrelor eMAG, ce ai copiat deja, numărul de cadre, stilul), Visual DNA și pozele de referință se salvau, dar NU se mai citeau la deschiderea dosarului — după reîncărcare se pierdeau, iar prima modificare le rescria în bază cu cele incomplete. Acum se citesc direct la deschiderea galeriei.'},
   {n:886,date:'2026-12-17',text:'Comenzi Platforme: comenzile cu un produs neasociat („⚠ fără produs”) pornesc acum DESCHISE în listă, nu restrânse, ca să vezi direct titlul de pe site (și traducerea) și să alegi produsul fără click în plus. Celelalte comenzi neincluse rămân restrânse ca înainte; un card deschis sau închis manual își păstrează alegerea.'},
   {n:885,date:'2026-12-17',text:'Comenzi Platforme: titlurile Trendyol în engleză (și germană) se traduc acum în română. Înainte, sistemul recunoștea engleza doar după câteva cuvinte (the/for/with/and…), deci un titlu ca „decorative stool, cylindrical, white faux fur, 36x43 cm” trecea drept românesc și rămânea netradus, fără buton „🌐 Traduce”. Acum se recunoaște după vocabularul de produs (culori, materiale, obiecte) comparat cu semnele de română: pe comenzile reale, 164 din 211 titluri Trendyol diferite sunt recunoscute (înainte 92), iar niciun titlu românesc din produse sau din comenzile eMAG RO nu e tradus din greșeală. Traducerea pornește singură și pentru comenzile deja aflate în listă (la câteva secunde după deschiderea paginii), rămâne salvată, iar după traducere sistemul încearcă din nou asocierea automată cu produsul din stoc.'},
   {n:884,date:'2026-12-17',text:'Comenzi Platforme: comenzile cu AWB asociat dar cu produs neasociat („⚠ fără produs”) urcă acum primele în lista fiecărei platforme (și cu „📦 Cu stoc sus” activ). Când încarci AWB-urile, cele pe care sistemul nu le-a putut lega singur de un produs din stoc apar direct sus, ca să alegi produsul (altfel stocul nu se scade la aplicare). Restul ordinii rămâne neschimbat.'},
@@ -18793,6 +18794,12 @@ async function loadProductGallery(projectId){
     const rows=await dbGet(`product_generated_images?project_id=eq.${projectId}&select=*&order=position.asc`);
     if(rows?.length){g.plan=rows.map(dbRowToGalleryFrame);let vi=0;g.plan.forEach(f=>{if(galleryIsVinted(f)){const b=GALLERY_VINTED_SCENES.find(x=>x.title===f.title)||GALLERY_VINTED_SCENES.filter(x=>x.slot===(GALLERY_VINTED_SLOTS[vi%GALLERY_VINTED_SLOTS.length]||{}).k)[0];vi++;for(const k of ['scene_description','camera_angle','background','product_position'])if(!f[k])f[k]=b[k];}});}   // #834: scena cadrelor Vinted nu e în bază
     const pr=researchProjects.find(p=>Number(p.id)===Number(projectId));
+    // #887: setările galeriei (postarea/locul/casa fiecărui cadru Vinted, ideea cadrelor eMAG, „copiat”, număr/stil), Visual DNA și pozele de
+    // referință NU vin cu lista de dosare (nici înainte de #877) — se citeau doar din memorie, deci după reîncărcare se pierdeau, iar prima
+    // modificare rescria în bază setările cu cele parțiale. Le citim direct, o singură cerere mică per dosar deschis.
+    try{const ex=await dbGet(`research_projects?id=eq.${projectId}&select=gallery_settings,visual_dna,gallery_ref_images`);const r=ex&&ex[0];
+      if(r&&pr){for(const k of ['gallery_settings','visual_dna','gallery_ref_images'])if(r[k]!=null)pr[k]=r[k];}if(r)g._settingsRead=true;}
+    catch(e){try{const ex=await dbGet(`research_projects?id=eq.${projectId}&select=gallery_settings`);if(ex&&ex[0]){if(pr&&ex[0].gallery_settings)pr.gallery_settings=ex[0].gallery_settings;g._settingsRead=true;}}catch(e2){}}
     if(pr?.visual_dna&&Object.keys(pr.visual_dna).length)g.dna=pr.visual_dna;
     // Selecția de referință trebuie să supraviețuiască refresh-ului la fel ca planul/imaginile generate
     // (bug real raportat) — restaurăm din coloana dedicată; pentru dosare vechi (create înainte de
@@ -18811,6 +18818,9 @@ async function loadProductGallery(projectId){
   // 2+ referințe selectate/restaurate, sau la prima selecție viitoare — vezi scheduleGalleryAutoRun).
   if(g.plan.length)g.autoRunDone=true;
   refreshGallery(projectId);
+  // #887: un plan cu Vinted, dar cu o postare lipsă (dosar vechi / „Recreează setul” dinainte) → se completează singur, mereu 3 + 3.
+  // Scrie în bază doar cadrele noi (planificate), nimic nu se șterge.
+  if(g._settingsRead&&g.plan.some(galleryIsVinted)&&(g.settings||{}).vinted!==false&&galleryVintedMissing(g).length){try{await galleryAddVintedFrames(projectId,true);}catch(e){}}
   scheduleGalleryAutoRun(projectId);
 }
 function refreshGallery(projectId){
@@ -19771,6 +19781,7 @@ async function galleryRecreateVinted(projectId,set){
   const cur=g.plan.filter(f=>galleryIsVinted(f)&&(!set||galleryVintedSetOf(f)===set));
   if(cur.some(f=>f.url)&&!confirm(`${set?`Unele cadre din Postarea ${set}`:'Unele cadre Vinted'} au deja poze generate / încărcate. Le înlocuiesc cu un set nou? (fișierele de pe SSD rămân)`))return;
   const{plan,old,fresh}=galleryVintedReplace(g.plan,set,g.refImages);
+  fresh.push(...galleryVintedAddPlan(plan,g.refImages).map(f=>(plan.push(f),f)));   // #887: dosar vechi (doar Postarea 1) → se creează și postarea lipsă, mereu 3 + 3
   const ids=old.map(f=>f.dbId).filter(Boolean);
   if(ids.length){try{await dbDelete(`product_generated_images?id=in.(${ids.join(',')})`);}catch(e){console.warn('Nu am putut șterge cadrele Vinted vechi:',e);}}
   g.plan=plan;
@@ -19793,13 +19804,15 @@ function galleryVintedAddPlan(plan,refImages,rnd){
   }
   return add;
 }
-async function galleryAddVintedFrames(projectId){
-  const g=galleryFor(projectId);
+async function galleryAddVintedFrames(projectId,auto){
+  const g=galleryFor(projectId);if(g._vintedAdding)return;
   const add=galleryVintedAddPlan(g.plan,g.refImages);
-  if(!add.length){toast('Planul are deja toate cadrele Vinted');return;}
+  if(!add.length){if(!auto)toast('Planul are deja toate cadrele Vinted');return;}
+  g._vintedAdding=true;try{
   g.plan.push(...add);
   for(const f of add){try{const rows=await dbPost('product_generated_images',{project_id:projectId,position:f.position,type:'vinted',title:f.title,prompt:'',source_images:f.reference_images||g.refImages,status:'planned'});if(rows?.[0]?.id)f.dbId=rows[0].id;}catch(e){}}
-  galleryMetaSave(projectId);refreshGallery(projectId);toast(`Am adăugat ${add.length} ${add.length===1?'cadru Vinted':'cadre Vinted'} ✓ (Postarea ${[...new Set(add.map(f=>f.vset))].join(' și ')})`);
+  galleryMetaSave(projectId);refreshGallery(projectId);toast(`${auto?'Completat automat: ':'Am adăugat '}${add.length} ${add.length===1?'cadru Vinted':'cadre Vinted'} ✓ (Postarea ${[...new Set(add.map(f=>f.vset))].join(' și ')})`);
+  }finally{g._vintedAdding=false;}
 }
 function galleryVintedPrompt(projectId,f){
   const g=galleryFor(projectId),dna=g.dna||{};
