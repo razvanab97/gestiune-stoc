@@ -6537,6 +6537,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:884,date:'2026-12-17',text:'Comenzi Platforme: comenzile cu AWB asociat dar cu produs neasociat („⚠ fără produs”) urcă acum primele în lista fiecărei platforme (și cu „📦 Cu stoc sus” activ). Când încarci AWB-urile, cele pe care sistemul nu le-a putut lega singur de un produs din stoc apar direct sus, ca să alegi produsul (altfel stocul nu se scade la aplicare). Restul ordinii rămâne neschimbat.'},
   {n:883,date:'2026-12-17',text:'Staff (#462): comandă încărcată greșit → „🗑 Comandă încărcată greșit — scoate-o din împachetare”, jos în „⚠ Raportează problemă”. Scoate toată comanda din coada Staff (golește data trimiterii spre împachetare), cu confirmare și Anulează 10 s; rândul rămâne în bază, stocul neatins, comanda rămâne aici în Comenzi Platforme / Jurnal pentru corectare sau ștergere și revine în Staff doar dacă e trimisă din nou (AWB încărcat / „Trimite în Staff”).'},
   {n:882,date:'2026-12-17',text:'Comenzi Platforme → „Aplică import”: apeși o dată și se aplică TOATE comenzile împachetate în Staff în ultimele 7 zile (stoc + Jurnal), de pe toate marketplace-urile, fără fereastra de confirmare — apoi dispar din Comenzi Platforme. Înainte, butonul cerea confirmare (părea o eroare) și aplica doar marketplace-ul deschis: pe tab-ul eMAG, 13 comenzi Trendyol împachetate pe 16–17.12 rămâneau neaplicate și nici nu se vedeau. Lista de comenzi și butonul „Aplică acum” din bandă rămân pe marketplace-ul ales; comenzile mai vechi de 7 zile și cele „de verificat” rămân cu confirmare, separat.'},
   {n:881,date:'2026-12-17',text:'Comenzi Platforme: o comandă deja APLICATĂ (stoc scăzut, în Jurnal) nu mai poate fi ștearsă din bază prin „Neinclus” sau ✕. Cazul real: 4 comenzi Vinted din 15.12 au fost aplicate corect, dar un tab rămas deschis de dinainte de aplicare avea încă liniile; la salvare s-au legat de comenzile deja aplicate, iar debifarea lor le-a șters din bază (stocul rămânea scăzut, dar comenzile dispăruseră din Staff și din profit, iar liniile reveneau „de importat” — importul lor ar fi scăzut stocul a doua oară). Acum ștergerea se face doar dacă stocul comenzii NU a fost aplicat (verificat direct în bază), iar copiile din previzualizare ale comenzilor deja aplicate se scot singure (🧹). Cele 4 comenzi au fost puse la loc (stocul neatins) și trimise în Staff.'},
@@ -30798,8 +30799,12 @@ function pcxRenderOrders(){
     // Cerut direct: cu „Cu stoc sus" activ, în fiecare grupă (cu/fără stoc) cele mai urgente (termen de
     // expediere cel mai apropiat) primele, apoi cele mai puțin urgente — eMAG și Trendyol deopotrivă.
     // criteriile calculate O DATĂ pe grup (înainte, la fiecare comparație din sortare — de sute de ori)
-    const keyed=list.map((idxs,pos)=>({idxs,pos,ready:pcxStockSort?(pcxOrderStockReady(idxs)?1:0):0,dl:pcxStockSort?pcxGroupDeadline(idxs):0,awb:pcxGroupHasAwb(idxs)?1:0}));
+    // #884: comenzile CU AWB dar cu o linie fără produs asociat (nu scad stocul până nu alegi produsul) urcă în vârful
+    // platformei, mereu (și cu „Cu stoc sus”) — ca după încărcarea AWB-urilor să le vezi imediat și să le asociezi.
+    const keyed=list.map((idxs,pos)=>{const awb=pcxGroupHasAwb(idxs)?1:0;return{idxs,pos,ready:pcxStockSort?(pcxOrderStockReady(idxs)?1:0):0,dl:pcxStockSort?pcxGroupDeadline(idxs):0,awb,
+      np:awb&&idxs.some(i=>{const it=pcImpParsed[i];return it&&!it.produsId&&!it.newProduct;})?1:0};});
     const sortedList=keyed.sort((a,b)=>{
+      if(b.np!==a.np)return b.np-a.np;
       if(pcxStockSort){
         const d=b.ready-a.ready;if(d)return d;
         if(a.dl!==b.dl)return a.dl<b.dl?-1:1;
