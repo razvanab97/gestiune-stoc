@@ -6537,6 +6537,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:885,date:'2026-12-17',text:'Comenzi Platforme: titlurile Trendyol în engleză (și germană) se traduc acum în română. Înainte, sistemul recunoștea engleza doar după câteva cuvinte (the/for/with/and…), deci un titlu ca „decorative stool, cylindrical, white faux fur, 36x43 cm” trecea drept românesc și rămânea netradus, fără buton „🌐 Traduce”. Acum se recunoaște după vocabularul de produs (culori, materiale, obiecte) comparat cu semnele de română: pe comenzile reale, 164 din 211 titluri Trendyol diferite sunt recunoscute (înainte 92), iar niciun titlu românesc din produse sau din comenzile eMAG RO nu e tradus din greșeală. Traducerea pornește singură și pentru comenzile deja aflate în listă (la câteva secunde după deschiderea paginii), rămâne salvată, iar după traducere sistemul încearcă din nou asocierea automată cu produsul din stoc.'},
   {n:884,date:'2026-12-17',text:'Comenzi Platforme: comenzile cu AWB asociat dar cu produs neasociat („⚠ fără produs”) urcă acum primele în lista fiecărei platforme (și cu „📦 Cu stoc sus” activ). Când încarci AWB-urile, cele pe care sistemul nu le-a putut lega singur de un produs din stoc apar direct sus, ca să alegi produsul (altfel stocul nu se scade la aplicare). Restul ordinii rămâne neschimbat.'},
   {n:883,date:'2026-12-17',text:'Staff (#462): comandă încărcată greșit → „🗑 Comandă încărcată greșit — scoate-o din împachetare”, jos în „⚠ Raportează problemă”. Scoate toată comanda din coada Staff (golește data trimiterii spre împachetare), cu confirmare și Anulează 10 s; rândul rămâne în bază, stocul neatins, comanda rămâne aici în Comenzi Platforme / Jurnal pentru corectare sau ștergere și revine în Staff doar dacă e trimisă din nou (AWB încărcat / „Trimite în Staff”).'},
   {n:882,date:'2026-12-17',text:'Comenzi Platforme → „Aplică import”: apeși o dată și se aplică TOATE comenzile împachetate în Staff în ultimele 7 zile (stoc + Jurnal), de pe toate marketplace-urile, fără fereastra de confirmare — apoi dispar din Comenzi Platforme. Înainte, butonul cerea confirmare (părea o eroare) și aplica doar marketplace-ul deschis: pe tab-ul eMAG, 13 comenzi Trendyol împachetate pe 16–17.12 rămâneau neaplicate și nici nu se vedeau. Lista de comenzi și butonul „Aplică acum” din bandă rămân pe marketplace-ul ales; comenzile mai vechi de 7 zile și cele „de verificat” rămân cu confirmare, separat.'},
@@ -11079,8 +11080,29 @@ function pcomLooksEnglish(text){
   // „set”/„material”/„include” apar identic și în română (des în cataloage: „Set 6 pahare...”) — exact
   // cuvintele care păreau semnale bune la prima vedere au dat cele mai multe fals-pozitive, verificat
   // direct pe tot inventarul real (61 din 387 de produse) — eliminate din listă din cauza asta.
-  return/\b(the|for|with|and|height|width|length|colou?r|waterproof|outdoor|indoor|suitable)\b/i.test(String(text||''));
+  const t=String(text||'');
+  if(/\b(the|for|with|and|height|width|length|colou?r|waterproof|outdoor|indoor|suitable)\b/i.test(t))return true;
+  // #885: titlurile Trendyol în engleză fără niciunul din cuvintele de mai sus („decorative stool, cylindrical, white faux fur…”)
+  // treceau drept română și nu se traduceau. Al doilea semnal: cuvinte de produs care NU există în română (PCOM_EN_WORDS),
+  // numărate față de semnele de română (diacritice, de/din/cu/pentru/si…). Fără semne de română → ≥2 cuvinte englezești;
+  // titlu amestecat → doar dacă engleza domină clar. Verificat pe date reale: 164/211 titluri Trendyol (înainte 92), 0 din
+  // produsele din stoc și din comenzile eMAG RO marcate greșit (cele 2 produse prinse au chiar nume englezești).
+  const en=(t.toLowerCase().match(/[a-z][a-z'-]*/g)||[]).filter(w=>PCOM_EN_WORDS.has(w)).length;if(!en)return false;
+  const ro=(t.match(/[ăâîșşțţĂÂÎȘŞȚŢ]|\b(de|din|cu|pentru|si|și|la|pe|sau|fara|intr?o?|un|una|cutie|cutii|husa|lumini|negru|negre|alb|alba|albe|rosu|gri|verde|albastru|mare|mic|mica|buc|statii|bucati)\b/gi)||[]).length;
+  return ro===0?en>=2:en>=4&&en>ro*3;
 }
+const PCOM_EN_WORDS=new Set(('of black white grey gray red blue green pink gold golden silver cream brown yellow purple dark warm cold large small big soft plush '+
+  'holder holders hanger hangers box boxes storage lid lids tree christmas artificial lamp lamps light lights lighting bulb bulbs kids children child toy toys '+
+  'dog dogs cat cats cover covers rug vase glass mug cup bowl bowls seat toilet paper brush mouse keyboard wireless blanket weighted figurine scratching scratch '+
+  'post posts litter sand tray scoop steel stainless wooden wood durable heavy duty high strength rotating adjustable portable shape design layered pressed '+
+  'cardboard fluffy bedroom living kitchen bathroom garden stool fur faux cylindrical made cable powered mirror makeup bear bow ball goal pump platter serving '+
+  'cheese snacks flowers fragrance slim quick release mount heads rod dust interchangeable velvet coat hook hooks rounded baubles bauble sizes various closed '+
+  'sturdy drawer drawers entry exit front pull less shelf shelves rack basket baskets bag bags pillow pillowcase curtain curtains towel towels bottle jar candle '+
+  'candles wall table chair desk bed sheet sheets cutting board knife spoon fork plate plates tent play house castle princess game games puzzle educational '+
+  'learning baby water bin trash waste organizer organiser clothes shoes shoe folding foldable pieces pcs piece pack new stretch corner ceramic porcelain bamboo '+
+  'heavy-duty non-slip anti-slip space-saving self-adhesive pull-out decorations decoration ornaments garland wreath snowman reindeer santa star stars snow '+
+  'string fairy battery rechargeable charging remote timer walkie talkie stations radios channels units poker engraved chips jewelry jewellery tiers multiple '+
+  'compartments key lock leather professional modes colors colours air humidifier aromatherapy').split(' '));
 function pcomDetectScript(text){
   const s=String(text||'');
   if(/[\u0400-\u04FF]/.test(s))return'cyrillic';
@@ -11095,6 +11117,7 @@ function pcomDetectScript(text){
   // (orice `!=='latin'`, peste tot — buton manual, traducere automată de fundal la import, Research/
   // Sincronizare), deci lărgirea nu schimbă niciun alt comportament, doar prinde mai multe titluri reale.
   if(/[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(s))return'hungarian';
+  if(/[äßÄ]|\b(und|mit|zwei|programmiert)\b/i.test(s))return'german';   // #885: titluri Trendyol în germană (ex. „Set zwei tragbare Funkgeräte…”)
   if(pcomLooksEnglish(s))return'english';
   return'latin';
 }
@@ -24854,6 +24877,7 @@ function pcomRematchAfterTranslate(idx){
   const it=pcImpParsed[idx];
   if(!it||!it.titluRo||it._committedId||it._manualPick||it.viaPnk||it.viaTitle||it.viaCode||it.newProduct)return;
   const match=findExistingProduct({name:it.titluRo});
+  if(!match&&it.produsId)return;   // #885: fără potrivire nouă nu ștergem un produs deja găsit (traducerea pornește acum și pe liniile existente)
   it.produsId=match?match.product.id:null;
   it.score=match?match.score:0;
 }
@@ -24879,7 +24903,7 @@ async function pcomTranslateForeignTitles(){
   const batchSize=25;
   try{
     for(let b=0;b<idxs.length;b+=batchSize){
-      const batchIdxs=idxs.slice(b,b+batchSize);
+      const batchIdxs=idxs.slice(b,b+batchSize),batchLines=batchIdxs.map(i=>pcImpParsed[i]);
       const linesText=batchIdxs.map(i=>`${i}: ${pcImpParsed[i].titluExtern}`).join('\n');
       const prompt=`Traduce în română titlurile de produse de mai jos (comenzi eMAG din Bulgaria/Ungaria/Grecia —
 bulgară, maghiară sau greacă — sau comenzi Trendyol cross-border, în engleză). Traducere scurtă, ca să se înțeleagă imediat despre ce produs e vorba.
@@ -24895,11 +24919,13 @@ ${linesText}`;
       }catch(e){continue;}
       if(!Array.isArray(parsed.translations))continue;
       parsed.translations.forEach(t=>{
-        const i=Number(t.index);
-        if(pcImpParsed[i]&&t.ro){pcImpParsed[i].titluRo=String(t.ro).trim();pcomRematchAfterTranslate(i);}
+        // #885: linia ținută după obiect, nu după poziție — în timpul apelului AI, reîmprospătarea poate muta liniile (pornește și la încărcare)
+        const k=batchIdxs.indexOf(Number(t.index)),line=k>=0?batchLines[k]:null,i=line?pcImpParsed.indexOf(line):-1;
+        if(i>=0&&t.ro&&!line.titluRo){line.titluRo=String(t.ro).trim();pcomRematchAfterTranslate(i);}
       });
     }
     renderPcomImportPreview();
+    try{savePcomImportState();}catch(e){}   // #885: traducerea rămâne în ciornă (nu se cere din nou la fiecare reîncărcare)
   }catch(err){
     console.warn('Traducere titluri comenzi eșuată:',err);
   }
@@ -31138,7 +31164,8 @@ async function loadPcomImportState(){
       toast(`↻ Previzualizare recuperată din cloud (${cloud.parsed.length} linii) — salvată automat, posibil de pe alt browser/dispozitiv`);
     }
   }catch(e){console.warn('Nu s-a putut reîncărca previzualizarea Comenzi Platforme:',e);}
-  finally{if(pcomEnsureRecentCommittedInPreview())renderPcomImportPreview();}
+  finally{if(pcomEnsureRecentCommittedInPreview())renderPcomImportPreview();
+    setTimeout(()=>{try{pcomTranslateForeignTitles();}catch(e){}},4000);}   // #885: și titlurile deja din previzualizare (nu doar la un import nou)
 }
 function resetPcomImportPage(){
   if(pcxMktOn()&&pcImpParsed.some(x=>!pcxLineInMkt(x))){   // #815: golește doar marketplace-ul ales, celelalte rămân
