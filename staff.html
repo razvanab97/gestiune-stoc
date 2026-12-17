@@ -301,6 +301,7 @@ button{cursor:pointer}
 .sheet-opt{width:100%;text-align:left;padding:18px 18px;border-radius:var(--r2);border:1px solid var(--b1);background:var(--surf2);font-size:20px;font-weight:700;color:var(--t1);margin-bottom:10px;min-height:64px}
 .sheet-opt:active{background:var(--b1)}
 .sheet-opt.danger{color:var(--rd)}
+.sheet-opt.wrong-order-opt{margin-top:16px;border:1px dashed var(--rd);background:transparent;font-size:18px}
 .sheet-opt.soft{color:var(--or)}
 .sheet-qty-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .sheet-qty-btn{flex:1;min-width:70px;padding:16px 8px;border-radius:var(--r2);border:2px solid var(--b2);background:var(--surf);font-size:20px;font-weight:800;color:var(--t2)}
@@ -829,6 +830,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:462,date:'17.12.2026',text:'🗑 Comandă încărcată greșit: în „⚠ Raportează problemă” e acum, jos, butonul „🗑 Comandă încărcată greșit — scoate-o din împachetare”. Scoate TOATĂ comanda din coadă (Împachetare sau În așteptare), cu confirmare și „Anulează” 10 secunde. Nu o marchează împachetată și nu atinge stocul — comanda rămâne în Admin, de unde se corectează sau se șterge; revine în Staff doar dacă Admin o trimite din nou.'},
   {n:461,date:'11.12.2026',text:'📦 Verificare stoc — „Mai târziu” are acum durate la alegere: 10 min, 30 min, 1 oră sau 3 ore (înainte era doar 3 ore). Apeși durata, iar întrebarea revine după atât. O întrebare nouă de la Admin apare oricum, chiar dacă ai amânat.'},
   {n:460,date:'07.12.2026',text:'🔄 Când Admin schimbă produsul pe o comandă care e deja aici (și o lasă inclusă), comanda arată produsul corect în câteva secunde, fără să mai apeși „↻ Reîncarcă”. Lista nu se mișcă: comanda rămâne pe loc, doar produsul (nume, poză, cantitate) se actualizează, cu mesajul „🔄 Produs actualizat din Admin · #număr”. Dacă tocmai scrii ceva, ecranul se actualizează după ce termini.'},
   {n:459,date:'04.12.2026',text:'🔍 Poza produsului din comandă se deschide acum mare, pe tot ecranul: apeși pe poză, iar dacă produsul are mai multe poze treci de la una la alta cu săgețile ‹ ›, glisând cu degetul stânga/dreapta sau din miniaturile de jos (vezi și „2 / 5” sus). O atingere pe poză o mărește (zoom 2,5×), tragi cu degetul ca s-o muți, încă o atingere revine. „✕ Închide” sau atingerea pe fundal închide; poza la care ai rămas devine poza afișată pe card. Merge la fel la pozele din Stoc/Retur.'},
@@ -1027,6 +1029,7 @@ async function urgentFromScan(text){
 function computeOrders(){
   const groups={};
   COMENZI.forEach(o=>{
+    if(!o.staff_trimis_at)return;   // #462: scoasă din împachetare („încărcată greșit”) — iese pe loc, fără reîncărcare
     // Numărul unei comenzi nu este global unic între marketplace-uri. Fără platformă în cheie,
     // o comandă eMAG și una Trendyol cu același ID se puteau împacheta ca un singur colet.
     const key=o.comanda_id?`platforma:${o.platforma||'necunoscut'}:${o.comanda_id}`:('_row'+o.id);
@@ -1053,6 +1056,7 @@ function computeOrders(){
     coveredByPlatform[k]=(coveredByPlatform[k]||0)+(Number(o.cantitate)||0);
   });
   JURNAL.forEach(j=>{
+    if(!j.staff_trimis_at)return;   // #462: scoasă din împachetare
     const day=String(j.data).slice(0,10);
     const k=j.product_id+'|'+day;
     const remaining=(Number(j.qty)||0)-(coveredByPlatform[k]||0);
@@ -1994,6 +1998,47 @@ async function removeDeliveredOrder(orderKey){
     computeOrders();
   }finally{lineBusy[key]=false;if(!saved){renderMain();keepPlace();}}
 }
+// #462 „🗑 Comandă încărcată greșit” (cerut direct: „să poți șterge o comandă din împachetare atunci când e greșit încărcată”):
+// scoate TOATĂ comanda din coada Staff (Împachetare sau În așteptare) golind staff_trimis_at — exact semnalul prin care a intrat (#519).
+// NU șterge rândul din bază și nu atinge stocul: dacă vânzarea era deja aplicată, nu se pierde; comanda rămâne în Admin (Comenzi Platforme /
+// Jurnal), de unde se corectează sau se șterge. Nu se marchează împachetată, deci nici „Aplică import” nu o aplică. Revine doar dacă Admin o
+// trimite din nou (AWB nou încărcat / „Trimite în Staff”). Anulează 10s, ca la celelalte acțiuni.
+function wrongOrderChanges(ord){
+  return ord.lines.map(l=>{
+    const prevSent=l._table==='jurnal'?((JURNAL.find(j=>j.id===l.id)||{}).staff_trimis_at||null):(l.staff_trimis_at||null);
+    return{line:l,body:{staff_trimis_at:null},change:{table:l._table,id:l.id,prev:{staff_trimis_at:prevSent}}};
+  });
+}
+async function removeWrongOrder(orderKey){
+  const key='order_'+orderKey;
+  if(lineBusy[key])return;
+  const ord=ORDERS.find(o=>o.key===orderKey);if(!ord||ord.finalized)return;
+  closeSheet();
+  const what=ord.comandaId?`comanda #${ord.comandaId}`:'vânzarea directă';
+  const prods=ord.lines.map(l=>`• ${l.produs_nume||'Produs'} — ${l.cantitate} buc.`).join('\n');
+  if(!confirm(`Scoți din împachetare ${what}?\n\n${prods}\n\nFolosește doar dacă a fost încărcată GREȘIT. Nu se împachetează și nu se atinge stocul — rămâne în Admin, de unde se corectează.`))return;
+  const q0=ord.waiting?waitingQueue():packQueue(),i0=q0.findIndex(o=>o.key===orderKey);
+  const fromCard=curKey===orderKey,nextKey=fromCard?((q0[i0+1]||q0[i0-1]||{}).key||null):curKey;
+  lineBusy[key]=true;renderMain();
+  const items=wrongOrderChanges(ord),done=[];let saved=false;
+  try{
+    for(const it of items){await patchLine(it.line,it.body);done.push(it);}
+    logActivity('comanda_scoasa_incarcata_gresit',ord.lines[0],{comandaId:ord.comandaId||null,platforma:ord.platforma||null,awb:ord.awb||null});
+    computeOrders();saved=true;
+    curKey=nextKey;
+    scheduleUndo(orderKey,items.map(i=>i.change),'delete','🗑 Scoasă din împachetare — încărcată greșit');
+    if(pendingUndo)pendingUndo.stayList=!fromCard;
+  }catch(e){
+    console.error(e);showToast('Eroare la salvare — încearcă din nou');
+    for(const it of done.reverse()){try{await patchLine(it.line,it.change.prev);}catch(_){}}
+    computeOrders();
+  }finally{lineBusy[key]=false;if(!saved)renderMain();}
+}
+function wrongOrderBtnHtml(){
+  const k=sheetCtx&&sheetCtx.orderKey;if(!k)return'';
+  const ord=ORDERS.find(o=>o.key===k);if(!ord||ord.finalized)return'';
+  return`<button type="button" class="sheet-opt danger wrong-order-opt" onclick="removeWrongOrder('${esc(k)}')">🗑 Comandă încărcată greșit — scoate-o din împachetare${ord.lines.length>1?` (toate cele ${ord.lines.length} produse)`:''}</button>`;
+}
 // Deselectare/reactivare (cerut direct — „pune o funcție de deselectare ca împachetat”): pentru o
 // comandă finalizată din greșeală, dincolo de fereastra de 10s de anulare a lui scheduleUndo. Aceeași
 // acțiune, disponibilă oricând — din „Împachetare” (comanda curentă, dacă e deja finalizată) și din
@@ -2040,7 +2085,10 @@ async function undoAction(){
       // Un PATCH direct schimba doar obiectul temporar, iar următorul computeOrders reintroducea
       // starea veche, astfel încât „Anulează” părea că nu funcționează.
       if(l)await patchLine(l,ch.prev);
-      else await sb('PATCH',`${ch.table}?id=eq.${ch.id}`,ch.prev);
+      else{
+        await sb('PATCH',`${ch.table}?id=eq.${ch.id}`,ch.prev);
+        const src=(ch.table==='jurnal'?JURNAL:COMENZI).find(x=>String(x.id)===String(ch.id));if(src)Object.assign(src,ch.prev);   // #462: altfel rămânea ascunsă până la reîncărcare
+      }
     }
     logActivity('undo',null,{orderKey});
   }catch(e){console.error(e);}
@@ -2077,6 +2125,7 @@ function renderLinePickSheet(){
     <div class="sheet-title">Pentru ce produs?</div>
     <div class="sheet-sub">Alege produsul la care ai o problemă</div>
     ${ord.lines.map(l=>`<button type="button" class="sheet-opt" onclick="sheetCtx.lk='${lineKey(l)}';renderReasonSheet()">${esc(l.produs_nume||'Produs')} · ${l.cantitate} buc.</button>`).join('')}
+    ${wrongOrderBtnHtml()}
     <button type="button" class="sheet-close" onclick="closeSheet()">Renunță</button>`;
   document.getElementById('sheet-overlay').classList.add('on');
 }
@@ -2091,6 +2140,7 @@ function renderReasonSheet(){
     <button type="button" class="sheet-opt danger" onclick="submitIssue('produs_gresit')">🔀 Produs greșit</button>
     <button type="button" class="sheet-opt danger" onclick="submitIssue('nu_gasesc')">❓ Nu găsesc produsul</button>
     <button type="button" class="sheet-opt danger" onclick="renderOtherIssueSheet()">✏️ Altă problemă</button>
+    ${wrongOrderBtnHtml()}
     <button type="button" class="sheet-close" onclick="closeSheet()">Renunță</button>`;
   document.getElementById('sheet-overlay').classList.add('on');
 }
