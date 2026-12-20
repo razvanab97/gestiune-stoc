@@ -6542,6 +6542,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:890,date:'2026-12-20',text:'Research → „✨ Descriere amplă cu poze”: folosește acum și pozele încărcate din calculator (salvate pe SSD, marcate „LOCALĂ (SSD)” în „Poze selectate”). Înainte, generatorul accepta doar poze cu link de internet, așa că pozele locale rămâneau pe dinafară și descrierea ieșea fără nicio poză. La potrivirea pozelor cu secțiunile, AI-ul primește miniatura fiecărei poze locale; în descriere ele apar ca poze locale, iar „⬆ Urcă pentru eMAG” le urcă și le înlocuiește cu linkurile finale, ca pe celelalte.'},
   {n:889,date:'2026-12-20',text:'Research → „Generează anunțul”: nu mai cade cu „Error while downloading file. Upstream status code: 403”. Eroarea venea de la OpenAI: îi trimiteam pozele produsului ca link, iar unele site-uri (furnizori, poze găsite pe internet) refuză descărcarea făcută de serverele OpenAI, care oprea atunci toată generarea. Acum serverul nostru descarcă singur pozele și le trimite atașate; o poză care nu se poate descărca e sărită, iar dacă OpenAI tot refuză pozele, anunțul se generează doar din text. La fel pentru celelalte funcții AI cu poze (Visual DNA galerie, citire poze): la această eroare se reîncearcă o dată cu pozele atașate.'},
   {n:888,date:'2026-12-18',text:'Research → Galerie AI (eMAG): prompturile devin mai bune de la o poză la alta, iar pozele mai spectaculoase. (1) Direcție de artă 2027 în fiecare prompt: lumină cinematică (lumină de contur pe produs, lumină volumetrică), decor gândit, adâncime, paletă în jurul movului AB HOMES cu accente cyan/perlă; poza principală = „hero” premium, pozele din viața reală = campanie lifestyle, pozele cu cote rămân curate și precise. Plus 6 decoruri noi, spectaculoase: aurora violet, levitație pe disc de sticlă, monoliți arhitecturali, crom lichid, prismă de lumină, nori pastel. (2) Memoria de stil: pe fiecare poză generată / încărcată apar „🤩 Wow / 👍 Bună / 😐 Meh”, iar la Meh motivele (prea statică, fundal banal, lumină plată, nu e futuristă, produs modificat, text greșit…). Evaluările se adună pentru toate produsele: ideile, decorurile și unghiurile cu Wow se aleg mai des, cele Meh repetat ajung la coadă, motivele cele mai dese devin reguli în fiecare prompt nou, iar la fiecare 5 evaluări AI-ul rescrie regulile (DO / DON’T) → „Prompt v2, v3…”. Panoul „🧠 Memoria de stil” din galerie arată regulile care intră în prompt și „Învață acum”.'},
   {n:887,date:'2026-12-18',text:'Research → Vinted: mereu 3 + 3 cadre (Postarea 1 din dreapta + Postarea 2 din stânga, fiecare cu locul, casa și lumina ei). Cauza: la un dosar vechi (4 cadre Vinted, toate în Postarea 1), „↻ Recreează doar setul acesta” refăcea doar Postarea 1, iar Postarea 2 nu apărea deloc. Acum refacerea unui set creează și postarea lipsă, iar la deschiderea galeriei un dosar căruia îi lipsește o postare o primește automat (se adaugă doar cadrele noi, nimic existent nu se atinge). Reparat și un bug mai vechi găsit pe drum: setările galeriei (postarea, locul și casa fiecărui cadru Vinted, ideea cadrelor eMAG, ce ai copiat deja, numărul de cadre, stilul), Visual DNA și pozele de referință se salvau, dar NU se mai citeau la deschiderea dosarului — după reîncărcare se pierdeau, iar prima modificare le rescria în bază cu cele incomplete. Acum se citesc direct la deschiderea galeriei.'},
@@ -17529,8 +17530,22 @@ async function uploadImageIntoDescription(ev){
 // pentru a avea mai mare impact”. AI scrie DOAR textul (6-7 secțiuni cu titlu, din datele verificate); aplicația pune pozele reale
 // (cele deja din descriere + pozele anunțului) între secțiuni — AI nu alege și nu inventează linkuri de poze.
 function richDescImagePool(l){
-  const a=[...extractImagesFromHtml(l?.description_html||''),...(Array.isArray(l?.images)?l.images:[])].filter(u=>/^https?:\/\//i.test(u));
+  // #890: și pozele de pe SSD (local:…) — „Poze selectate” încărcate din calculator; înainte rămâneau pe dinafară, descrierea ieșea fără poze
+  const ok=u=>typeof u==='string'&&(/^https?:\/\//i.test(u)||rsxIsLocal(u));
+  const inDesc=[...String(l?.description_html||'').matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m=>m[1]);
+  const a=[...inDesc,...(Array.isArray(l?.images)?l.images:[])].filter(ok);
   return[...new Set(a)].slice(0,7);
+}
+// #890: poza pentru AI — linkurile merg ca URL, pozele locale ca miniatură atașată (base64, ~400 px, din IndexedDB/folder); null = nu se poate vedea
+async function richDescAiImageSource(u){
+  if(!rsxIsLocal(u))return{type:'url',url:aiSafeImageUrl(u)};
+  try{
+    const h=rsxLocalHash(u);let b=await idbGet('thumbs',h);
+    if(!b){const f=await rsxLocalBlob(u);if(f){b=(await rsxMakeThumb(f)).blob;if(b)idbSet('thumbs',h,b);}}
+    if(!b)return null;
+    const d=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result||''));fr.onerror=rej;fr.readAsDataURL(b);});
+    const m=d.match(/^data:([^;]+);base64,(.+)$/);return m?{type:'base64',media_type:m[1],data:m[2]}:null;
+  }catch(e){return null;}
 }
 function richDescMd(t){return esc(String(t||'').trim()).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');}
 // #854: fiecare poză lângă secțiunea despre același subiect (assign[i] = indexul secțiunii sau -1 = generală). Max. 2 poze pe secțiune;
@@ -17568,7 +17583,8 @@ const RICH_DESC_MATCH_SCHEMA={type:'object',properties:{poze:{type:'array',items
 async function richDescMatchImages(sections,imgs,hints){
   if(!imgs.length)return null;
   const content=[];
-  imgs.forEach((u,i)=>{content.push({type:'image',source:{type:'url',url:aiSafeImageUrl(u)}});content.push({type:'text',text:`Poza ${i}${hints[i]?' ('+hints[i]+')':''}`});});
+  const srcs=await Promise.all(imgs.map(richDescAiImageSource));   // #890: locale → miniatură atașată
+  imgs.forEach((u,i)=>{if(srcs[i])content.push({type:'image',source:srcs[i]});content.push({type:'text',text:`Poza ${i}${hints[i]?' ('+hints[i]+')':''}${srcs[i]?'':' (imaginea nu e disponibilă — decide după descriere)'}`});});
   content.push({type:'text',text:'Secțiunile descrierii:\n'+sections.map((sc,k)=>`${k}: ${sc.heading||''} — ${String((sc.paragraphs||[])[0]||(sc.bullets||[]).join('; ')).slice(0,160)}`).join('\n')+`\n\nPentru FIECARE poză (0-${imgs.length-1}) spune ce arată și lângă ce secțiune are sens: poza cu dimensiuni/specificații la secțiunea despre detalii tehnice, poza cu conținutul cutiei la secțiunea despre ce primești, poza cu cineva folosind produsul la secțiunea despre utilizare/beneficii, poza principală la introducere (0). Dacă poza e generală sau nu se leagă clar de nicio secțiune, pune -1.`});
   const raw=await callAI([{role:'user',content}],'Potrivești pozele unui produs cu secțiunile descrierii lui, după subiect. Răspunzi doar JSON.',900,'analysis',RICH_DESC_MATCH_SCHEMA,'rich_desc_images');
   const j=JSON.parse(String(raw).slice(String(raw).indexOf('{'),String(raw).lastIndexOf('}')+1));
