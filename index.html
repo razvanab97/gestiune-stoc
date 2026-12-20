@@ -6542,6 +6542,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:891,date:'2026-12-20',text:'Research → „💾 Poze locale”: (1) buton nou „🔁 schimbă folderul legat”. Înainte, după ce legai un folder, nu-l mai puteai schimba; dacă legai din greșeală un subfolder (de ex. „2. Emag” al unui produs), lista arăta doar ce era în el, nu folderele BZ. Acum apare și un avertisment când folderul legat pare un subfolder. (2) buton nou „📥 Pozele din folder”: aduce în „Poze selectate” pozele care sunt deja în folderul produsului („2. Emag”, „1. poze platforma” sau pozele Vinted), în ordinea numelor, fără să le copieze și fără să le urce. De acolo intră în „✨ Descriere amplă cu poze” și în pozele pentru eMAG (urcate abia la „⬆ Urcă pentru eMAG”).'},
   {n:890,date:'2026-12-20',text:'Research → „✨ Descriere amplă cu poze”: folosește acum și pozele încărcate din calculator (salvate pe SSD, marcate „LOCALĂ (SSD)” în „Poze selectate”). Înainte, generatorul accepta doar poze cu link de internet, așa că pozele locale rămâneau pe dinafară și descrierea ieșea fără nicio poză. La potrivirea pozelor cu secțiunile, AI-ul primește miniatura fiecărei poze locale; în descriere ele apar ca poze locale, iar „⬆ Urcă pentru eMAG” le urcă și le înlocuiește cu linkurile finale, ca pe celelalte.'},
   {n:889,date:'2026-12-20',text:'Research → „Generează anunțul”: nu mai cade cu „Error while downloading file. Upstream status code: 403”. Eroarea venea de la OpenAI: îi trimiteam pozele produsului ca link, iar unele site-uri (furnizori, poze găsite pe internet) refuză descărcarea făcută de serverele OpenAI, care oprea atunci toată generarea. Acum serverul nostru descarcă singur pozele și le trimite atașate; o poză care nu se poate descărca e sărită, iar dacă OpenAI tot refuză pozele, anunțul se generează doar din text. La fel pentru celelalte funcții AI cu poze (Visual DNA galerie, citire poze): la această eroare se reîncearcă o dată cu pozele atașate.'},
   {n:888,date:'2026-12-18',text:'Research → Galerie AI (eMAG): prompturile devin mai bune de la o poză la alta, iar pozele mai spectaculoase. (1) Direcție de artă 2027 în fiecare prompt: lumină cinematică (lumină de contur pe produs, lumină volumetrică), decor gândit, adâncime, paletă în jurul movului AB HOMES cu accente cyan/perlă; poza principală = „hero” premium, pozele din viața reală = campanie lifestyle, pozele cu cote rămân curate și precise. Plus 6 decoruri noi, spectaculoase: aurora violet, levitație pe disc de sticlă, monoliți arhitecturali, crom lichid, prismă de lumină, nori pastel. (2) Memoria de stil: pe fiecare poză generată / încărcată apar „🤩 Wow / 👍 Bună / 😐 Meh”, iar la Meh motivele (prea statică, fundal banal, lumină plată, nu e futuristă, produs modificat, text greșit…). Evaluările se adună pentru toate produsele: ideile, decorurile și unghiurile cu Wow se aleg mai des, cele Meh repetat ajung la coadă, motivele cele mai dese devin reguli în fiecare prompt nou, iar la fiecare 5 evaluări AI-ul rescrie regulile (DO / DON’T) → „Prompt v2, v3…”. Panoul „🧠 Memoria de stil” din galerie arată regulile care intră în prompt și „Învață acum”.'},
@@ -20933,7 +20934,7 @@ async function rsxAddLocalBlobs(l,blobs,label){
       const hash=await rsxHashBlob(blob);
       if(!l.local_images[hash]){
         const name=(blob.name&&/\.[a-z0-9]{2,5}$/i.test(blob.name))?blob.name:`clipboard-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.${(blob.type.split('/')[1]||'png').replace('jpeg','jpg')}`;
-        let sub=blob.name?await rsxFindSameFile(dir,blob.name,blob.size):null,file=blob.name;
+        let sub=blob._rsxSub!=null?blob._rsxSub:blob.name?await rsxFindSameFile(dir,blob.name,blob.size):null,file=blob.name;
         if(sub==null){sub=RSX_LOCAL_SUBS[0];file=await rsxWriteFile(dir,sub,name,blob);}
         const t=await rsxMakeThumb(blob);if(t.blob)await idbSet('thumbs',hash,t.blob);
         l.local_images[hash]={sub,file,w:t.w,h:t.h,size:blob.size,added_at:new Date().toISOString()};
@@ -21040,9 +21041,36 @@ function rsxLocalBarHtml(l){
   if(rsxDirPerm==='unsupported')state=`<b class="rsx-lb-warn">⚠ Poze locale indisponibile</b> — browserul nu poate scrie în foldere (folosește Chrome/Edge). Pozele NU se mai urcă automat în Supabase.`;
   else if(rsxDirPerm==='none')state=`<b class="rsx-lb-warn">⚠ Poze locale indisponibile</b> — folderul de produse nu e legat. Pozele NU se mai urcă automat în Supabase. <button class="btn btn-sm btn-acc" onclick="rsxDirLink()">📁 Leagă folderul de produse</button>`;
   else if(rsxDirPerm==='prompt')state=`<b>📁 ${esc(rsxDir?.name||'folder')}</b> — cere permisiunea din nou (o dată pe sesiune) <button class="btn btn-sm btn-acc" onclick="rsxDirEnsure(true).then(()=>rsxLocalRefreshUi())">🔓 Permite accesul</button>`;
-  else state=`<b>📁 ${esc(rsxDir?.name||'')}</b>${l?.local_folder?` / <b>${esc(l.local_folder)}</b> <button class="btn btn-sm" onclick="rsxPickFolder()">schimbă</button>`:` — <span class="rsx-lb-warn">alege folderul produsului</span> <span id="rsx-folder-pick"><button class="btn btn-sm btn-acc" onclick="rsxPickFolder()">📂 Alege folderul produsului</button></span>`}`;
+  else state=`<b>📁 ${esc(rsxDir?.name||'')}</b> <button class="btn btn-sm" onclick="rsxDirLink()" title="Leagă alt folder rădăcină (ex. „05 Vinted - de listat”, cel care conține folderele BZ…)">🔁 schimbă folderul legat</button>${rsxRootLooksSub(rsxDir?.name)?` <span class="rsx-lb-warn">⚠ pare un subfolder — leagă folderul care conține folderele BZ… (ex. „05 Vinted - de listat”)</span>`:''}${l?.local_folder?` / <b>${esc(l.local_folder)}</b> <button class="btn btn-sm" onclick="rsxPickFolder()">schimbă</button> <span id="rsx-folder-import"><button class="btn btn-sm btn-acc" onclick="rsxImportPick()" title="Aduce în „Poze selectate” pozele deja salvate în folderul produsului (nu le copiază, nu le urcă)">📥 Pozele din folder</button></span>`:` — <span class="rsx-lb-warn">alege folderul produsului</span> <span id="rsx-folder-pick"><button class="btn btn-sm btn-acc" onclick="rsxPickFolder()">📂 Alege folderul produsului</button></span>`}`;
   const up=pend.length?`<button class="btn btn-sm btn-blue" onclick="rsxPublishLocalBtn()" title="Urcă în Supabase DOAR pozele folosite pe eMAG (primele ${RSX_EMAG_MAX} + cele din descriere), comprimate JPEG 1600 px">⬆ Urcă pentru eMAG (${pend.length})</button>`:(loc.length?`<span class="rsx-lb-ok">✓ pozele pentru eMAG sunt urcate</span>`:'');
   return`<div class="rsx-localbar" id="rsx-localbar">💾 ${state}${loc.length?` · ${loc.length} locale`:''} ${up}</div>`;
+}
+// Pur: rădăcina legată arată ca un subfolder de produs („2. Emag”, „1. poze platforma”, „BZ20. …”) → folderele BZ nu apar în listă.
+function rsxRootLooksSub(name){return/^\s*(?:\d+\.\s|BZ\s*\d+)/i.test(String(name||''));}
+const RSX_IMG_EXT=/\.(jpe?g|png|webp|gif|avif)$/i;
+// Pur: fișierele-poză dintr-o listă de nume, în ordine naturală, fără cele deja aduse (aceeași sub + nume în local_images).
+function rsxFolderNewFiles(l,sub,names){
+  const have=new Set(Object.values(l?.local_images||{}).map(m=>(m.sub||'')+'/'+m.file));
+  return(names||[]).filter(n=>RSX_IMG_EXT.test(n)&&!n.startsWith('.')&&!have.has((sub||'')+'/'+n)).sort((a,b)=>a.localeCompare(b,'ro',{numeric:true}));
+}
+async function rsxFolderFileNames(dir,sub){
+  try{const d=sub?await dir.getDirectoryHandle(sub):dir;const out=[];for await(const[n,h]of d.entries())if(h.kind==='file')out.push(n);return out;}catch(e){return[];}
+}
+async function rsxImportPick(){
+  const l=listingData||listingFactoryData?.listing;if(!l)return;
+  const dir=await rsxProjectDir(l,false);if(!dir){toast('Nu găsesc folderul produsului — leagă folderul rădăcină și alege folderul produsului','err');return;}
+  const subs=[...RSX_LOCAL_SUBS,''],box=document.getElementById('rsx-folder-import');if(!box)return;
+  const rows=[];for(const sub of subs){const names=await rsxFolderFileNames(dir,sub),all=names.filter(n=>RSX_IMG_EXT.test(n)&&!n.startsWith('.'));rows.push({sub,all:all.length,fresh:rsxFolderNewFiles(l,sub,names).length});}
+  box.innerHTML=rows.map(r=>`<button class="btn btn-sm${r.fresh?' btn-acc':''}" ${r.fresh?'':'disabled'} onclick="rsxImportFromFolder('${esc(r.sub)}')" title="${r.all} poze în folder, ${r.fresh} încă neaduse">📥 ${esc(r.sub||'folderul produsului (Vinted)')} (${r.fresh}${r.fresh!==r.all?'/'+r.all:''})</button>`).join(' ');
+}
+async function rsxImportFromFolder(sub){
+  const l=listingData||listingFactoryData?.listing;if(!l)return;
+  const dir=await rsxProjectDir(l,false);if(!dir){toast('Nu găsesc folderul produsului','err');return;}
+  const names=rsxFolderNewFiles(l,sub,await rsxFolderFileNames(dir,sub));
+  if(!names.length){toast('Nicio poză nouă în „'+(sub||l.local_folder)+'”');return;}
+  const d=sub?await dir.getDirectoryHandle(sub):dir,files=[];
+  for(const n of names){try{const f=await(await d.getFileHandle(n)).getFile();const ff=f.type?f:new File([f],n,{type:'image/'+(n.split('.').pop().toLowerCase().replace('jpg','jpeg'))});ff._rsxSub=sub;files.push(ff);}catch(e){}}
+  await poolAddImageBlobs(files,'din „'+(sub||l.local_folder)+'”');
 }
 function rsxLocalRefreshUi(){
   const el=document.getElementById('rsx-localbar');const l=listingData||listingFactoryData?.listing;
@@ -21104,6 +21132,7 @@ async function poolAddImageBlobs(blobs,label){
     const r=await rsxAddLocalBlobs(l,imgs,label);
     if(r&&r.refs.length){
       l.images=[...new Set([...(l.images||[]),...r.refs])];
+      if(Array.isArray(l.removed_pool_images))l.removed_pool_images=l.removed_pool_images.filter(u=>!r.refs.includes(u));   // adăugată explicit din nou → nu mai e „scoasă”
       if(listingProjectId){try{await apiJson('/api/research-projects',{action:'save_listing',project_id:listingProjectId,status:l.emag_pnk?'postat':'generat',listing:l},30000);const local=researchProjects.find(p=>Number(p.id)===Number(listingProjectId));if(local)local.listing=l;}catch(e){toast('Pozele sunt pe SSD, dar dosarul nu s-a salvat: '+(e.message||e),'err');}}
       renderListingFactoryResult(l,listingFactoryData?.pages||[],listingFactoryData?.allImages||[]);
       toast(`${r.refs.length>1?r.refs.length+' poze adăugate':'Poză adăugată'} ${label} — salvate local, în „${l.local_folder}”, fără Supabase ✓${r.errs.length?` · ${r.errs.length} n-au mers: ${r.errs[0]}`:''}`,r.errs.length?'err':undefined);
