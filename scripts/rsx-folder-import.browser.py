@@ -71,6 +71,11 @@ async def main():
           const n=await poolAddImageBlobs([b],'din calculator');return{n,added:l.images.length-before,last:l.images[l.images.length-1]||''}}""")
         eq('fără folder ales: poza se urcă direct și apare în „Poze selectate”',[r['n'],r['added'],'/storage/v1/object/public/product-images/' in r['last']],[1,1,True])
         eq('fără fereastră de confirmare',dialogs,[])
+        # #893: alegerea folderului aduce singură pozele (2. Emag are 1 poză → aceea; apoi 1. poze platforma la a doua alegere, dacă 2. Emag e deja adus)
+        r=await pg.evaluate("""async()=>{const l=listingData;l.local_folder=null;l.images=[];l.local_images={};rsxLocalSubCache=null;
+          await rsxPickFolder();document.getElementById('rsx-folder-sel').value='BZ21. Joc test';await rsxSetFolder();const a=l.images.filter(rsxIsLocal).map(u=>l.local_images[rsxLocalHash(u)].file);
+          await rsxPickFolder();document.getElementById('rsx-folder-sel').value='BZ21. Joc test';await rsxSetFolder();const b=l.images.filter(rsxIsLocal).map(u=>l.local_images[rsxLocalHash(u)].file);return[a,b]}""")
+        eq('alegerea folderului aduce singură pozele (întâi 2. Emag, apoi platforma)',r,[['01-Coperta.jpg'],['01-Coperta.jpg','BZ21-01.jpg','BZ21-02.jpg','BZ21-10.jpg']])
         eq('fără erori JS',errs,[])
         await b.close()
     print(f'\n{failed} TESTE EȘUATE' if failed else '\nToate testele au trecut.'); sys.exit(1 if failed else 0)

@@ -6542,6 +6542,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:893,date:'2026-12-20',text:'Research → „💾 Poze locale”: când alegi folderul produsului („📂 Alege folderul produsului” → „✓ Folosește”), pozele din el intră singure în „Poze selectate”: cele din „2. Emag” dacă există, altfel cele de la furnizor din „1. poze platforma”. Nu se copiază și nu se urcă nimic; pozele din celelalte subfoldere se pot aduce în continuare cu „📥 Pozele din folder”.'},
   {n:892,date:'2026-12-20',text:'Research → „📁 Poze din calculator” / „📋 Lipește din clipboard” / tragere în „Poze selectate”: nu mai sunt blocate de folderul de pe SSD. Înainte, fără folderul produsului ales, apărea „Alege întâi folderul produsului…” și poza nu se adăuga. Acum, dacă folderul produsului e ales, poza se salvează pe SSD ca până acum; altfel (sau dacă scrierea pe SSD nu merge) se urcă direct, fără întrebare, și apare imediat în „Poze selectate” și în descrierea amplă.'},
   {n:891,date:'2026-12-20',text:'Research → „💾 Poze locale”: (1) buton nou „🔁 schimbă folderul legat”. Înainte, după ce legai un folder, nu-l mai puteai schimba; dacă legai din greșeală un subfolder (de ex. „2. Emag” al unui produs), lista arăta doar ce era în el, nu folderele BZ. Acum apare și un avertisment când folderul legat pare un subfolder. (2) buton nou „📥 Pozele din folder”: aduce în „Poze selectate” pozele care sunt deja în folderul produsului („2. Emag”, „1. poze platforma” sau pozele Vinted), în ordinea numelor, fără să le copieze și fără să le urce. De acolo intră în „✨ Descriere amplă cu poze” și în pozele pentru eMAG (urcate abia la „⬆ Urcă pentru eMAG”).'},
   {n:890,date:'2026-12-20',text:'Research → „✨ Descriere amplă cu poze”: folosește acum și pozele încărcate din calculator (salvate pe SSD, marcate „LOCALĂ (SSD)” în „Poze selectate”). Înainte, generatorul accepta doar poze cu link de internet, așa că pozele locale rămâneau pe dinafară și descrierea ieșea fără nicio poză. La potrivirea pozelor cu secțiunile, AI-ul primește miniatura fiecărei poze locale; în descriere ele apar ca poze locale, iar „⬆ Urcă pentru eMAG” le urcă și le înlocuiește cu linkurile finale, ca pe celelalte.'},
@@ -21110,6 +21111,14 @@ async function rsxSetFolder(){
   l.local_folder=name;
   if(listingProjectId){try{await apiJson('/api/research-projects',{action:'save_listing',project_id:listingProjectId,status:l.emag_pnk?'postat':'generat',listing:l},30000);}catch(e){}}
   toast(`Folderul produsului: „${name}” ✓`);rsxLocalRefreshUi();
+  await rsxAutoImport(l);
+}
+// #893: la alegerea folderului produsului, pozele lui intră singure în „Poze selectate”: „2. Emag” dacă are poze, altfel „1. poze platforma”.
+// Doar pozele încă neaduse; nimic copiat sau urcat (rsxImportFromFolder).
+async function rsxAutoImport(l){
+  const dir=await rsxProjectDir(l,false);if(!dir)return 0;
+  for(const sub of RSX_LOCAL_SUBS){const n=rsxFolderNewFiles(l,sub,await rsxFolderFileNames(dir,sub)).length;if(n){await rsxImportFromFolder(sub);return n;}}
+  return 0;
 }
 async function uploadOriginalImageToStorage(blob){
   const type=blob.type||'image/jpeg';
