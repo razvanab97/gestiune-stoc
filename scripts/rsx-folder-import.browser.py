@@ -76,6 +76,28 @@ async def main():
           await rsxPickFolder();document.getElementById('rsx-folder-sel').value='BZ21. Joc test';await rsxSetFolder();const a=l.images.filter(rsxIsLocal).map(u=>l.local_images[rsxLocalHash(u)].file);
           await rsxPickFolder();document.getElementById('rsx-folder-sel').value='BZ21. Joc test';await rsxSetFolder();const b=l.images.filter(rsxIsLocal).map(u=>l.local_images[rsxLocalHash(u)].file);return[a,b]}""")
         eq('alegerea folderului aduce singură pozele (întâi 2. Emag, apoi platforma)',r,[['01-Coperta.jpg'],['01-Coperta.jpg','BZ21-01.jpg','BZ21-02.jpg','BZ21-10.jpg']])
+        # #894: rădăcină greșită refuzată / tratată ca nelegată; folderul produsului inexistent → găsit singur, fără să se creeze nimic
+        r=await pg.evaluate("""async()=>{const root=await navigator.storage.getDirectory(),prod=await root.getDirectoryHandle('BZ21. Joc test'),em=await prod.getDirectoryHandle('2. Emag');
+          return[await rsxRootProblem(root),await rsxRootProblem(prod),await rsxRootProblem(em),rsxRootLooksSub('IMP05. Pistol'),rsxRootLooksSub('05 Vinted - de listat')]}""")
+        eq('rsxRootProblem: rădăcina bună / folder produs / 2. Emag',r,['','product','sub',True,False])
+        r=await pg.evaluate("""async()=>{const root=await navigator.storage.getDirectory(),em=await(await root.getDirectoryHandle('BZ21. Joc test')).getDirectoryHandle('2. Emag');
+          await idbSet('kv','rsx_dir',em);rsxDir=null;rsxRootCheckedFor=null;rsxLocalSubCache=null;const st=await rsxDirInit();const l=listingData;l.local_folder='BZ21. Joc test';rsxLocalRefreshUi();
+          const bar=document.getElementById('rsx-localbar').textContent;const before=l.images.length;
+          const b=await new Promise(res=>{const cv=document.createElement('canvas');cv.width=500;cv.height=500;cv.getContext('2d').fillRect(0,0,500,500);cv.toBlob(x=>res(new File([x],'pc2.png',{type:'image/png'})),'image/png')});
+          const n=await poolAddImageBlobs([b],'din calculator');const last=l.images[l.images.length-1]||'';
+          const kids=[];for await(const[k]of em.entries())kids.push(k);
+          return{st,warn:bar.includes('Folder legat greșit'),relink:bar.includes('05 Vinted - de listat'),n,remote:last.includes('/storage/v1/object/public/'),kids:kids.sort()}}""")
+        eq('rădăcina „2. Emag” = stare bad, bară cu avertisment, poza urcată direct, nimic scris în 2. Emag',r,{'st':'bad','warn':True,'relink':True,'n':1,'remote':True,'kids':['01-Coperta.jpg']})
+        r=await pg.evaluate("""async()=>{const root=await navigator.storage.getDirectory();await idbSet('kv','rsx_dir',root);rsxDir=null;rsxRootCheckedFor=null;rsxLocalSubCache=null;await rsxDirInit();
+          const l=listingData;l.local_folder='BZ1. Joc test inexistent';l.title='Joc test';l.images=[];l.local_images={};
+          const r0=await rsxAddLocalBlobs(l,[new File([new Uint8Array([1,2,3])],'x.jpg',{type:'image/jpeg'})],'x');
+          rsxHealDone.clear();rsxLocalRefreshUi();for(let i=0;i<40&&l.local_folder!=='BZ21. Joc test';i++)await new Promise(r=>setTimeout(r,100));await new Promise(r=>setTimeout(r,1200));
+          const kids=[];for await(const[k]of root.entries())kids.push(k);
+          return{r0,folder:l.local_folder,imgs:l.images.filter(rsxIsLocal).length,kids,bar:document.getElementById('rsx-localbar').textContent.includes('BZ21. Joc test')}}""")
+        eq('folder inexistent: nu se creează; se găsește singur BZ21 și se aduc pozele',r,{'r0':None,'folder':'BZ21. Joc test','imgs':1,'kids':['BZ21. Joc test'],'bar':True})
+        r=await pg.evaluate("""async()=>{const l=listingData;l.local_folder='BZ9. Altceva complet diferit';l.title='zzqx';rsxHealDone.clear();rsxLocalSubCache=null;rsxLocalRefreshUi();await new Promise(r=>setTimeout(r,800));
+          const t=document.getElementById('rsx-localbar').textContent;return[l.local_folder,t.includes('nu există în'),t.includes('Alege folderul produsului')]}""")
+        eq('folder inexistent și fără potrivire: rămâne, bara îl arată „nu există” + Alege',r,['BZ9. Altceva complet diferit',True,True])
         eq('fără erori JS',errs,[])
         await b.close()
     print(f'\n{failed} TESTE EȘUATE' if failed else '\nToate testele au trecut.'); sys.exit(1 if failed else 0)

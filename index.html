@@ -6542,6 +6542,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:894,date:'2026-12-20',text:'Research → „💾 Poze locale” reparat: un folder legat greșit (ex. „2. Emag” sau folderul unui produs) nu mai e acceptat — apare „⚠ Folder legat greșit” cu butonul „📁 Leagă „05 Vinted - de listat””, iar fereastra pornește din folderul greșit ca să urci un nivel. Până la legarea corectă, pozele se urcă direct. Folderul produsului nu se mai creează pe ascuns: dacă dosarul arată spre un folder care nu există în rădăcină (ales cu rădăcina greșită), aplicația îl găsește singură pe cel bun (ex. IMP05…), îl salvează și aduce pozele din el.'},
   {n:893,date:'2026-12-20',text:'Research → „💾 Poze locale”: când alegi folderul produsului („📂 Alege folderul produsului” → „✓ Folosește”), pozele din el intră singure în „Poze selectate”: cele din „2. Emag” dacă există, altfel cele de la furnizor din „1. poze platforma”. Nu se copiază și nu se urcă nimic; pozele din celelalte subfoldere se pot aduce în continuare cu „📥 Pozele din folder”.'},
   {n:892,date:'2026-12-20',text:'Research → „📁 Poze din calculator” / „📋 Lipește din clipboard” / tragere în „Poze selectate”: nu mai sunt blocate de folderul de pe SSD. Înainte, fără folderul produsului ales, apărea „Alege întâi folderul produsului…” și poza nu se adăuga. Acum, dacă folderul produsului e ales, poza se salvează pe SSD ca până acum; altfel (sau dacă scrierea pe SSD nu merge) se urcă direct, fără întrebare, și apare imediat în „Poze selectate” și în descrierea amplă.'},
   {n:891,date:'2026-12-20',text:'Research → „💾 Poze locale”: (1) buton nou „🔁 schimbă folderul legat”. Înainte, după ce legai un folder, nu-l mai puteai schimba; dacă legai din greșeală un subfolder (de ex. „2. Emag” al unui produs), lista arăta doar ce era în el, nu folderele BZ. Acum apare și un avertisment când folderul legat pare un subfolder. (2) buton nou „📥 Pozele din folder”: aduce în „Poze selectate” pozele care sunt deja în folderul produsului („2. Emag”, „1. poze platforma” sau pozele Vinted), în ordinea numelor, fără să le copieze și fără să le urce. De acolo intră în „✨ Descriere amplă cu poze” și în pozele pentru eMAG (urcate abia la „⬆ Urcă pentru eMAG”).'},
@@ -20813,7 +20814,19 @@ function rsxNextBzName(names,title){
   return`BZ${n}. ${String(title||'Produs nou').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,90)}`;
 }
 // ── folderul legat (File System Access API, Chrome/Edge) ──
-let rsxDir=null,rsxDirPerm='none';   // 'unsupported' | 'none' (nelegat) | 'prompt' (cere re-permisiune) | 'granted'
+let rsxDir=null,rsxDirPerm='none';   // 'unsupported' | 'none' (nelegat) | 'prompt' (cere re-permisiune) | 'granted' | 'bad' (#894: rădăcina e un subfolder / folderul unui produs)
+let rsxRootBad='',rsxRootCheckedFor=null;
+const RSX_PROD_DIR=/^\s*[A-Z]{1,4}\s*\d+\s*\./i;
+// #894: '' = rădăcină bună; 'sub' = „2. Emag” / „1. poze platforma” (sau nume de subfolder fără foldere de produs în el); 'product' = folderul unui produs (are „2. Emag” / „1. poze platforma”).
+async function rsxRootProblem(h){
+  if(!h)return'';const norm=x=>String(x||'').trim().toLowerCase(),subs=RSX_LOCAL_SUBS.map(norm);
+  if(subs.includes(norm(h.name)))return'sub';
+  const kids=[];try{for await(const[n,c]of h.entries())if(c.kind==='directory'&&!n.startsWith('.'))kids.push(n);}catch(e){return'';}
+  if(kids.some(k=>subs.includes(norm(k))))return'product';
+  if(rsxRootLooksSub(h.name)&&!kids.some(k=>RSX_PROD_DIR.test(k)))return'sub';
+  return'';
+}
+function rsxRootBadMsg(name,why){return why==='product'?`„${name}” e folderul unui produs. Leagă folderul care conține folderele produselor (ex. „05 Vinted - de listat”) — în fereastră urcă un nivel.`:`„${name}” e un subfolder. Leagă folderul care conține folderele produselor (ex. „05 Vinted - de listat”) — în fereastră urcă 2 niveluri.`;}
 const rsxLocalSupported=()=>typeof window!=='undefined'&&typeof window.showDirectoryPicker==='function';
 async function rsxDirInit(){
   if(!rsxLocalSupported()){rsxDirPerm='unsupported';return rsxDirPerm;}
@@ -20821,13 +20834,17 @@ async function rsxDirInit(){
   if(!rsxDir){rsxDirPerm='none';return rsxDirPerm;}
   try{rsxDirPerm=await rsxDir.queryPermission({mode:'readwrite'});}catch(e){rsxDirPerm='prompt';}
   if(rsxDirPerm==='denied')rsxDirPerm='prompt';
+  if(rsxDirPerm==='granted'){if(rsxRootCheckedFor!==rsxDir){rsxRootBad=await rsxRootProblem(rsxDir);rsxRootCheckedFor=rsxDir;}if(rsxRootBad)rsxDirPerm='bad';}
   return rsxDirPerm;
 }
 async function rsxDirLink(){
   if(!rsxLocalSupported()){toast('Browserul nu poate lucra cu foldere locale — folosește Chrome sau Edge pe Mac','err');return;}
   try{
-    const h=await window.showDirectoryPicker({id:'abhomes-produse',mode:'readwrite'});
-    rsxDir=h;await idbSet('kv','rsx_dir',h);rsxDirPerm='granted';rsxLocalSubCache=null;
+    // #894: fără „id” (care redeschidea mereu ultimul folder, ex. „2. Emag”); cu rădăcina greșită, fereastra pornește din ea, ca să urci un nivel.
+    let h;try{h=await window.showDirectoryPicker({mode:'readwrite',...(rsxDir?{startIn:rsxDir}:{})});}catch(e){if(e?.name!=='TypeError')throw e;h=await window.showDirectoryPicker({mode:'readwrite'});}
+    const why=await rsxRootProblem(h);
+    if(why){toast(rsxRootBadMsg(h.name,why)+' Nu l-am legat.','err');rsxLocalRefreshUi();return;}
+    rsxDir=h;await idbSet('kv','rsx_dir',h);rsxDirPerm='granted';rsxRootBad='';rsxRootCheckedFor=h;rsxLocalSubCache=null;
     toast(`Folder legat: „${h.name}” ✓ — pozele noi se salvează aici, nu în Supabase`);
   }catch(e){if(e?.name!=='AbortError')toast('Nu am putut lega folderul: '+(e.message||e),'err');}
   rsxLocalRefreshUi();
@@ -20835,7 +20852,7 @@ async function rsxDirLink(){
 async function rsxDirEnsure(interactive){
   await rsxDirInit();
   if(rsxDirPerm==='granted')return true;
-  if(rsxDirPerm==='prompt'&&interactive){try{rsxDirPerm=await rsxDir.requestPermission({mode:'readwrite'});}catch(e){}if(rsxDirPerm==='granted'){rsxLocalRefreshUi();return true;}}
+  if(rsxDirPerm==='prompt'&&interactive){try{rsxDirPerm=await rsxDir.requestPermission({mode:'readwrite'});}catch(e){}if(rsxDirPerm==='granted'){await rsxDirInit();rsxLocalRefreshUi();return rsxDirPerm==='granted';}}
   return false;
 }
 let rsxLocalSubCache=null;
@@ -20928,7 +20945,7 @@ function rsxSwapImg(img){
 })();
 // ── adăugare poze în „Poze selectate” ──
 async function rsxAddLocalBlobs(l,blobs,label){
-  const dir=await rsxProjectDir(l,true);if(!dir)return null;
+  const dir=await rsxProjectDir(l,false);if(!dir)return null;   // #894: folderul produsului NU se mai creează pe ascuns (doar „➕ Folder nou”)
   l.local_images=l.local_images||{};
   const refs=[],errs=[];
   for(const blob of blobs){
@@ -21007,7 +21024,7 @@ function rsxSlug(s){return String(s||'').toLowerCase().normalize('NFD').replace(
 let rsxGallerySaveT=null;
 async function rsxStoreGalleryBlob(projectId,f,blob){
   const t=await rsxGalleryTarget(projectId);if(!t)return null;
-  const dir=await rsxProjectDir(t.l,true);if(!dir)return null;
+  const dir=await rsxProjectDir(t.l,false);if(!dir)return null;
   const hash=await rsxHashBlob(blob);t.l.local_images=t.l.local_images||{};
   if(!t.l.local_images[hash]){
     const vinted=typeof galleryIsVinted==='function'&&galleryIsVinted(f),ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
@@ -21042,13 +21059,33 @@ function rsxLocalBarHtml(l){
   let state;
   if(rsxDirPerm==='unsupported')state=`<b class="rsx-lb-warn">⚠ Poze locale indisponibile</b> — browserul nu poate scrie în foldere (folosește Chrome/Edge). Pozele NU se mai urcă automat în Supabase.`;
   else if(rsxDirPerm==='none')state=`<b class="rsx-lb-warn">⚠ Poze locale indisponibile</b> — folderul de produse nu e legat. Pozele NU se mai urcă automat în Supabase. <button class="btn btn-sm btn-acc" onclick="rsxDirLink()">📁 Leagă folderul de produse</button>`;
+  else if(rsxDirPerm==='bad')state=`<b class="rsx-lb-warn">⚠ Folder legat greșit: „${esc(rsxDir?.name||'')}”</b> — ${esc(rsxRootBadMsg(rsxDir?.name||'',rsxRootBad).replace(/^„[^”]*” /,''))} Până atunci pozele se urcă direct. <button class="btn btn-sm btn-acc" onclick="rsxDirLink()">📁 Leagă „05 Vinted - de listat”</button>`;
   else if(rsxDirPerm==='prompt')state=`<b>📁 ${esc(rsxDir?.name||'folder')}</b> — cere permisiunea din nou (o dată pe sesiune) <button class="btn btn-sm btn-acc" onclick="rsxDirEnsure(true).then(()=>rsxLocalRefreshUi())">🔓 Permite accesul</button>`;
-  else state=`<b>📁 ${esc(rsxDir?.name||'')}</b> <button class="btn btn-sm" onclick="rsxDirLink()" title="Leagă alt folder rădăcină (ex. „05 Vinted - de listat”, cel care conține folderele BZ…)">🔁 schimbă folderul legat</button>${rsxRootLooksSub(rsxDir?.name)?` <span class="rsx-lb-warn">⚠ pare un subfolder — leagă folderul care conține folderele BZ… (ex. „05 Vinted - de listat”)</span>`:''}${l?.local_folder?` / <b>${esc(l.local_folder)}</b> <button class="btn btn-sm" onclick="rsxPickFolder()">schimbă</button> <span id="rsx-folder-import"><button class="btn btn-sm btn-acc" onclick="rsxImportPick()" title="Aduce în „Poze selectate” pozele deja salvate în folderul produsului (nu le copiază, nu le urcă)">📥 Pozele din folder</button></span>`:` — <span class="rsx-lb-warn">alege folderul produsului</span> <span id="rsx-folder-pick"><button class="btn btn-sm btn-acc" onclick="rsxPickFolder()">📂 Alege folderul produsului</button></span>`}`;
+  else state=`<b>📁 ${esc(rsxDir?.name||'')}</b> <button class="btn btn-sm" onclick="rsxDirLink()" title="Leagă alt folder rădăcină (ex. „05 Vinted - de listat”, cel care conține folderele BZ…)">🔁 schimbă folderul legat</button>${rsxRootLooksSub(rsxDir?.name)?` <span class="rsx-lb-warn">⚠ pare un subfolder — leagă folderul care conține folderele BZ… (ex. „05 Vinted - de listat”)</span>`:''}${l?.local_folder&&rsxLocalSubCache&&!rsxLocalSubCache.includes(l.local_folder)?` / <s>${esc(l.local_folder)}</s> <span class="rsx-lb-warn">⚠ nu există în „${esc(rsxDir?.name||'')}”</span> <span id="rsx-folder-pick"><button class="btn btn-sm btn-acc" onclick="rsxPickFolder()">📂 Alege folderul produsului</button></span>`:l?.local_folder?` / <b>${esc(l.local_folder)}</b> <button class="btn btn-sm" onclick="rsxPickFolder()">schimbă</button> <span id="rsx-folder-import"><button class="btn btn-sm btn-acc" onclick="rsxImportPick()" title="Aduce în „Poze selectate” pozele deja salvate în folderul produsului (nu le copiază, nu le urcă)">📥 Pozele din folder</button></span>`:` — <span class="rsx-lb-warn">alege folderul produsului</span> <span id="rsx-folder-pick"><button class="btn btn-sm btn-acc" onclick="rsxPickFolder()">📂 Alege folderul produsului</button></span>`}`;
   const up=pend.length?`<button class="btn btn-sm btn-blue" onclick="rsxPublishLocalBtn()" title="Urcă în Supabase DOAR pozele folosite pe eMAG (primele ${RSX_EMAG_MAX} + cele din descriere), comprimate JPEG 1600 px">⬆ Urcă pentru eMAG (${pend.length})</button>`:(loc.length?`<span class="rsx-lb-ok">✓ pozele pentru eMAG sunt urcate</span>`:'');
+  if(rsxDirPerm==='granted')setTimeout(()=>rsxHealFolder(l),0);
   return`<div class="rsx-localbar" id="rsx-localbar">💾 ${state}${loc.length?` · ${loc.length} locale`:''} ${up}</div>`;
 }
 // Pur: rădăcina legată arată ca un subfolder de produs („2. Emag”, „1. poze platforma”, „BZ20. …”) → folderele BZ nu apar în listă.
-function rsxRootLooksSub(name){return/^\s*(?:\d+\.\s|BZ\s*\d+)/i.test(String(name||''));}
+function rsxRootLooksSub(name){return/^\s*(?:\d+\.\s|[A-Z]{1,4}\s*\d+\s*[.\s])/i.test(String(name||''));}
+// #894: folderul produsului salvat în dosar nu există în rădăcina legată (ales cu rădăcina greșită) → îl ghicesc din nou; dacă e clar, îl salvez și aduc pozele.
+let rsxHealBusy=false;const rsxHealDone=new Set();
+async function rsxHealFolder(l){
+  if(rsxHealBusy||!l||rsxDirPerm!=='granted')return;
+  const key=(rsxDir?.name||'')+'|'+(l.local_folder||'')+'|'+(listingProjectId||'');if(rsxHealDone.has(key))return;
+  rsxHealBusy=true;
+  try{
+    const names=await rsxDirSubfolders();rsxHealDone.add(key);
+    if(!l.local_folder||!names.length||names.includes(l.local_folder))return;
+    const old=l.local_folder,cp={...l,local_folder:''};const found=await rsxAutoFolder(cp);
+    if(found){
+      l.local_folder=found;
+      if(listingProjectId){try{await apiJson('/api/research-projects',{action:'save_listing',project_id:listingProjectId,status:l.emag_pnk?'postat':'generat',listing:l},30000);}catch(e){}}
+      toast(`„${old}” nu există în „${rsxDir.name}” — folderul produsului e acum „${found}” ✓`);
+      rsxLocalRefreshUi();await rsxAutoImport(l);
+    }else rsxLocalRefreshUi();
+  }finally{rsxHealBusy=false;}
+}
 const RSX_IMG_EXT=/\.(jpe?g|png|webp|gif|avif)$/i;
 // Pur: fișierele-poză dintr-o listă de nume, în ordine naturală, fără cele deja aduse (aceeași sub + nume în local_images).
 function rsxFolderNewFiles(l,sub,names){
