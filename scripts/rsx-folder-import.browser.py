@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test în browser Update #891: „🔁 schimbă folderul legat” + „📥 Pozele din folder” (pozele deja salvate în folderul produsului → „Poze selectate”
+"""Test în browser Update #891/#892: „🔁 schimbă folderul legat” + „📥 Pozele din folder” (pozele deja salvate în folderul produsului → „Poze selectate”
 și descrierea amplă, fără copiere). Cere serverul local cu api/ (port 8791). Folder = OPFS; scrieri interceptate; AI simulat.
 Rulează: python3 scripts/rsx-folder-import.browser.py"""
 import asyncio,json,sys
@@ -63,7 +63,14 @@ async def main():
         await pg.evaluate("richDescriptionGenerate(null)"); await pg.wait_for_timeout(3000)
         n=await pg.evaluate("[...listingData.description_html.matchAll(/<img src=\"(local:[a-f0-9]+)\"/g)].length")
         eq('descrierea amplă are pozele aduse din folder',n,3)
-        eq('fără scrieri în Supabase Storage',[w for w in writes if 'storage' in w],[])
+        eq('fără scrieri în Supabase Storage (import din folder)',[w for w in writes if 'storage' in w],[])
+        # #892: fără folderul produsului ales → poza din calculator se urcă direct, fără blocaj și fără confirm
+        dialogs=[];pg.on('dialog',lambda d:dialogs.append(d.message))
+        r=await pg.evaluate("""async()=>{const l=listingData;l.local_folder=null;l.title='zzqx xqzz';const before=l.images.length;
+          const b=await new Promise(res=>{const cv=document.createElement('canvas');cv.width=800;cv.height=800;cv.getContext('2d').fillRect(0,0,800,800);cv.toBlob(x=>res(new File([x],'pc.png',{type:'image/png'})),'image/png')});
+          const n=await poolAddImageBlobs([b],'din calculator');return{n,added:l.images.length-before,last:l.images[l.images.length-1]||''}}""")
+        eq('fără folder ales: poza se urcă direct și apare în „Poze selectate”',[r['n'],r['added'],'/storage/v1/object/public/product-images/' in r['last']],[1,1,True])
+        eq('fără fereastră de confirmare',dialogs,[])
         eq('fără erori JS',errs,[])
         await b.close()
     print(f'\n{failed} TESTE EȘUATE' if failed else '\nToate testele au trecut.'); sys.exit(1 if failed else 0)

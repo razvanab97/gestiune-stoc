@@ -41,7 +41,7 @@ eq('prefixul „BZn.” nu contează la potrivire (folder „BZ20” gol)',X.rsx
 eq('mașinuța nu ajunge la o tablă',best('Mașinuță sport coupe roșie metalică, uși funcționale'),folders[0]);
 eq('folder nou: următorul număr BZ, fără caractere interzise',X.rsxNextBzName(folders,'Set 9 mașinuțe / remorcă: 10 cm'),'BZ19. Set 9 mașinuțe remorcă 10 cm');
 eq('pagina publică ignoră pozele doar locale',/\/\^https\?:\\\/\\\/\/i\.test\(String\(u\)\)/.test(api('product-page.js')),true);
-eq('adăugarea în „Poze selectate”: întâi local, fără folder → doar cu acord, comprimat',[/rsxAddLocalBlobs\(l,imgs,label\)/.test(src),/Urc totuși/.test(src),/rsxCompressForUpload\(blob\)/.test(src)],[true,true,true]);
+eq('adăugarea în „Poze selectate”: întâi local, fără folder → urcare directă fără blocaj (#892), comprimat',[/rsxAddLocalBlobs\(l,imgs,label\)/.test(src),/Urc totuși/.test(src),/rsxCompressForUpload\(blob\)/.test(src)],[true,false,true]);
 eq('„Link public produs” urcă pozele locale înainte de salvare',/await rsxPublishLocal\(l,\{interactive:true\}\);   \/\/ #878/.test(src),true);
 
 console.log('\n— #879 Galeria AI pe SSD + migrarea ai_images —');

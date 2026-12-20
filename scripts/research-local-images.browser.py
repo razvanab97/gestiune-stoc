@@ -93,9 +93,9 @@ async def main():
         eq('generare AI cu folder legat: cerută cu store:false, scrisă în „2. Emag”, referință locală',[g['url'],g['status'],g['sub'],g['names']],['local:','generated','2. Emag',['galerie_foto_3_copil_in_parc.png']])
         eq('„Înlocuiește” (poza din ChatGPT) pe un cadru Vinted: în folderul produsului (#880: 1-01-coperta), fără ai_images',[g['vurl'],g['vroot'],[c for c in aicalls if 'imageData' in c]],['local:',['1-01-coperta.png'],[]])
         eq('serverul AI chemat o singură dată, cu store:false',aicalls,[{'store':False}])
-        # fără folder legat: refuz fără acord
+        # fără folder legat: #892 — urcă direct, fără întrebare
         n3=await pg.evaluate("(async()=>{rsxDir=null;await idbSet('kv','rsx_dir',null);rsxDirPerm='none';return await poolAddImageBlobs([window.__files[1]],'din calculator')})()")
-        eq('fără folder legat: întreabă; la „Nu” nu urcă nimic',[n3,len(up),any('Poze locale indisponibile' in d for d in dialogs)],[0,3,True])
+        eq('fără folder legat: urcă direct, fără întrebare (#892)',[n3,len(up),any('Poze locale indisponibile' in d for d in dialogs)],[1,4,False])
         eq('fără erori JS',errs,[])
         await b.close()
     print(f'\n{failed} TESTE EȘUATE' if failed else '\nToate testele au trecut.')

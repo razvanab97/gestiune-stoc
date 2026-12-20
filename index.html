@@ -6542,6 +6542,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:892,date:'2026-12-20',text:'Research → „📁 Poze din calculator” / „📋 Lipește din clipboard” / tragere în „Poze selectate”: nu mai sunt blocate de folderul de pe SSD. Înainte, fără folderul produsului ales, apărea „Alege întâi folderul produsului…” și poza nu se adăuga. Acum, dacă folderul produsului e ales, poza se salvează pe SSD ca până acum; altfel (sau dacă scrierea pe SSD nu merge) se urcă direct, fără întrebare, și apare imediat în „Poze selectate” și în descrierea amplă.'},
   {n:891,date:'2026-12-20',text:'Research → „💾 Poze locale”: (1) buton nou „🔁 schimbă folderul legat”. Înainte, după ce legai un folder, nu-l mai puteai schimba; dacă legai din greșeală un subfolder (de ex. „2. Emag” al unui produs), lista arăta doar ce era în el, nu folderele BZ. Acum apare și un avertisment când folderul legat pare un subfolder. (2) buton nou „📥 Pozele din folder”: aduce în „Poze selectate” pozele care sunt deja în folderul produsului („2. Emag”, „1. poze platforma” sau pozele Vinted), în ordinea numelor, fără să le copieze și fără să le urce. De acolo intră în „✨ Descriere amplă cu poze” și în pozele pentru eMAG (urcate abia la „⬆ Urcă pentru eMAG”).'},
   {n:890,date:'2026-12-20',text:'Research → „✨ Descriere amplă cu poze”: folosește acum și pozele încărcate din calculator (salvate pe SSD, marcate „LOCALĂ (SSD)” în „Poze selectate”). Înainte, generatorul accepta doar poze cu link de internet, așa că pozele locale rămâneau pe dinafară și descrierea ieșea fără nicio poză. La potrivirea pozelor cu secțiunile, AI-ul primește miniatura fiecărei poze locale; în descriere ele apar ca poze locale, iar „⬆ Urcă pentru eMAG” le urcă și le înlocuiește cu linkurile finale, ca pe celelalte.'},
   {n:889,date:'2026-12-20',text:'Research → „Generează anunțul”: nu mai cade cu „Error while downloading file. Upstream status code: 403”. Eroarea venea de la OpenAI: îi trimiteam pozele produsului ca link, iar unele site-uri (furnizori, poze găsite pe internet) refuză descărcarea făcută de serverele OpenAI, care oprea atunci toată generarea. Acum serverul nostru descarcă singur pozele și le trimite atașate; o poză care nu se poate descărca e sărită, iar dacă OpenAI tot refuză pozele, anunțul se generează doar din text. La fel pentru celelalte funcții AI cu poze (Visual DNA galerie, citire poze): la această eroare se reîncearcă o dată cu pozele atașate.'},
@@ -21127,8 +21128,8 @@ async function poolAddImageBlobs(blobs,label){
   // #878: întâi pe SSD (folderul produsului), fără Supabase. Fără folder legat → doar cu acordul explicit, comprimate (1600 px).
   await rsxDirInit();
   if(rsxDirPerm==='prompt')await rsxDirEnsure(true);
-  if(rsxDirPerm==='granted'){
-    if(!l.local_folder&&!(await rsxAutoFolder(l))){toast('Alege întâi folderul produsului (💾 Poze locale, mai jos), apoi adaugă pozele din nou','err');rsxLocalRefreshUi();rsxPickFolder();return 0;}
+  // #892: fără folderul produsului ales (sau dacă scrierea pe SSD cade), pozele NU mai sunt blocate — se urcă direct, în paralel cu sistemul local.
+  if(rsxDirPerm==='granted'&&(l.local_folder||await rsxAutoFolder(l))){
     const r=await rsxAddLocalBlobs(l,imgs,label);
     if(r&&r.refs.length){
       l.images=[...new Set([...(l.images||[]),...r.refs])];
@@ -21138,12 +21139,9 @@ async function poolAddImageBlobs(blobs,label){
       toast(`${r.refs.length>1?r.refs.length+' poze adăugate':'Poză adăugată'} ${label} — salvate local, în „${l.local_folder}”, fără Supabase ✓${r.errs.length?` · ${r.errs.length} n-au mers: ${r.errs[0]}`:''}`,r.errs.length?'err':undefined);
       return r.refs.length;
     }
-    if(r&&r.errs.length){toast('Nu am putut salva local — '+r.errs[0],'err');return 0;}
+    if(r&&r.errs.length)toast('Nu am putut salva pe SSD ('+r.errs[0]+') — le urc direct','err');
   }
-  if(!confirm(`Poze locale indisponibile (${rsxDirPerm==='unsupported'?'browserul nu suportă foldere locale':'folderul de produse nu e legat'}).
-
-Urc totuși ${imgs.length>1?imgs.length+' poze':'poza'} în Supabase, comprimate (JPEG 1600 px)?`))return 0;
-  toast(`Încarc ${imgs.length>1?imgs.length+' poze':'poza'} ${label}, comprimate…`);
+  toast(`Încarc ${imgs.length>1?imgs.length+' poze':'poza'} ${label} (JPEG 1600 px)…`);
   const newUrls=[],errs=[];
   for(const blob of imgs){
     try{const c=await rsxCompressForUpload(blob).catch(()=>null);if(c)c.name=String(blob.name||'poza').replace(/\.[^.]+$/,'')+'.jpg';newUrls.push(await uploadOriginalImageToStorage(c||blob));}
@@ -21157,7 +21155,7 @@ Urc totuși ${imgs.length>1?imgs.length+' poze':'poza'} în Supabase, comprimate
     catch(e){toast('Pozele s-au încărcat, dar nu s-au salvat în dosar: '+(e.message||e),'err');}
   }
   renderListingFactoryResult(l,listingFactoryData?.pages||[],listingFactoryData?.allImages||[]);
-  toast(`${newUrls.length>1?newUrls.length+' poze adăugate':'Poză adăugată'} ${label}, exact cum sunt ✓${errs.length?` · ${errs.length} n-au mers: ${errs[0]}`:''}`,errs.length?'err':undefined);
+  toast(`${newUrls.length>1?newUrls.length+' poze adăugate':'Poză adăugată'} ${label}, urcate direct ✓${errs.length?` · ${errs.length} n-au mers: ${errs[0]}`:''}`,errs.length?'err':undefined);
   return newUrls.length;
 }
 async function pasteImageFromClipboard(){
