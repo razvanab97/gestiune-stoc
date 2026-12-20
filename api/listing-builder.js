@@ -189,6 +189,30 @@ async function fetchPage(url){
   }catch(e){clearTimeout(t);return{url,host:parsed.hostname.replace(/^www\./,''),error:e.message,title:'',description:'',images:[],text:''};}
 }
 
+// #889: pozele pentru AI se descarcă de AICI (cu antet de browser) și se trimit atașate (data:), nu ca link —
+// unele site-uri (furnizori, poze găsite pe net) refuză descărcarea făcută de serverele OpenAI („Error while
+// downloading file. Upstream status code: 403”), iar OpenAI oprea atunci TOATĂ generarea anunțului.
+// Poza care nu se poate descărca (sau nu e imagine / e prea mare) e sărită; null = sări.
+const VISION_MAX_BYTES=4*1024*1024;
+async function inlineVisionImage(url,fetchFn=fetch){
+  try{
+    if(/^data:image\//i.test(url))return url;
+    const parsed=new URL(url);
+    if(!['http:','https:'].includes(parsed.protocol)||isPrivateHost(parsed.hostname.toLowerCase()))return null;
+    const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),6000);
+    try{
+      const r=await fetchFn(url,{headers:{...HDRS,accept:'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8',referer:parsed.origin+'/'},redirect:'follow',signal:ctrl.signal});
+      if(!r.ok)return null;
+      const type=String(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+      if(!/^image\/(jpeg|jpg|png|webp|gif)$/.test(type))return null;
+      const buf=Buffer.from(await r.arrayBuffer());
+      if(!buf.length||buf.length>VISION_MAX_BYTES)return null;
+      return`data:${type==='image/jpg'?'image/jpeg':type};base64,${buf.toString('base64')}`;
+    }finally{clearTimeout(t);}
+  }catch(e){return null;}
+}
+function isImageDownloadError(data){return /download|upstream status|image_url|invalid_image|could not (?:process|fetch)/i.test(JSON.stringify(data?.error||data||''));}
+
 // DuckDuckGo Images cu extragere VQD robustă
 async function searchDDGImages(query){
   try{
@@ -589,7 +613,9 @@ module.exports=async function handler(req,res){
     // de URL-uri, AI-ul nu "vedea" niciodată conținutul; risca să inventeze detalii "evidente din poze"
     // fără să le fi văzut. Limităm la 4, doar cele cu scor ≥55, ca să nu umflăm costul/latența.
     const visionImages=prepareImageListForAI(allImages).filter(x=>x.score>=55).slice(0,4);
-    const content=[{type:'input_text',text:prompt},...visionImages.map(img=>({type:'input_image',image_url:img.url}))];
+    const inlined=(await Promise.all(visionImages.map(img=>inlineVisionImage(img.url)))).filter(Boolean);   // #889
+    const textPart={type:'input_text',text:prompt};
+    const content=[textPart,...inlined.map(u=>({type:'input_image',image_url:u}))];
 
     // mode:'build'/'synthesize' = generarea propriu-zisă a anunțului (titlu SEO, descriere, specs) —
     // task-ul cel mai greu, pe OPENAI_MODEL_LISTING. mode:'analyze' = analiză/scoring listări externe
@@ -598,12 +624,15 @@ module.exports=async function handler(req,res){
     // medium/high/xhigh/max); scrierea unui anunț dintr-un format fix e o sarcină de redactare, nu de
     // logică multi-pas — un raționament implicit mai mare (medium/high) adaugă latență semnificativă
     // fără beneficiu real aici, și poate fi cauza reclamată a generării lente/cu întârziere.
-    const ai=await fetch('https://api.openai.com/v1/responses',{
+    const callOpenAI=parts=>fetch('https://api.openai.com/v1/responses',{
       method:'POST',
       headers:{'content-type':'application/json','authorization':'Bearer '+process.env.OPENAI_API_KEY},
-      body:JSON.stringify({model:modelForMode(mode),reasoning:{effort:'low'},max_output_tokens:mode==='synthesize'?4200:2800,input:[{role:'user',content}]})
+      body:JSON.stringify({model:modelForMode(mode),reasoning:{effort:'low'},max_output_tokens:mode==='synthesize'?4200:2800,input:[{role:'user',content:parts}]})
     });
-    const data=await ai.json();
+    let ai=await callOpenAI(content);
+    let data=await ai.json();
+    // #889: dacă OpenAI tot nu poate citi o poză, anunțul se generează doar din text (pozele nu sunt obligatorii)
+    if(!ai.ok&&content.length>1&&isImageDownloadError(data)){ai=await callOpenAI([textPart]);data=await ai.json();}
     if(!ai.ok)return res.status(ai.status).json(data);
     const text=outputText(data);
     const json=await parseAiJson(text,mode);

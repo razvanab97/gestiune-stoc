@@ -25,6 +25,39 @@ function contentParts(content){
   });
 }
 
+// #889: OpenAI descarcă singur pozele primite ca link; unele site-uri îl refuză („Error while downloading file.
+// Upstream status code: 403”) și cade toată cererea. La această eroare, descărcăm noi pozele (antet de browser)
+// și reîncercăm o dată cu ele atașate (data:); o poză care nu se descarcă nici de aici rămâne pe dinafară.
+const IMG_HDRS={'user-agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36','accept':'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8'};
+function isPrivateHost(h){return h==='localhost'||h.endsWith('.localhost')||h==='0.0.0.0'||h==='::1'||/^127\./.test(h)||/^10\./.test(h)||/^192\.168\./.test(h)||/^169\.254\./.test(h)||/^172\.(1[6-9]|2\d|3[01])\./.test(h);}
+async function inlineImage(url,fetchFn=fetch){
+  try{
+    const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||isPrivateHost(u.hostname.toLowerCase()))return null;
+    const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),6000);
+    try{
+      const r=await fetchFn(url,{headers:{...IMG_HDRS,referer:u.origin+'/'},redirect:'follow',signal:ctrl.signal});
+      if(!r.ok)return null;
+      const type=String(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+      if(!/^image\/(jpeg|jpg|png|webp|gif)$/.test(type))return null;
+      const buf=Buffer.from(await r.arrayBuffer());if(!buf.length||buf.length>4*1024*1024)return null;
+      return`data:${type==='image/jpg'?'image/jpeg':type};base64,${buf.toString('base64')}`;
+    }finally{clearTimeout(t);}
+  }catch(e){return null;}
+}
+function isImageDownloadError(data){return /download|upstream status|invalid_image|could not (?:process|fetch)/i.test(JSON.stringify(data?.error||data||''));}
+async function inlineRemoteImages(input,fetchFn=fetch){
+  let n=0;
+  const out=await Promise.all(input.map(async m=>{
+    if(!Array.isArray(m.content))return m;
+    const parts=await Promise.all(m.content.map(async p=>{
+      if(p?.type!=='input_image'||/^data:/i.test(p.image_url||''))return p;
+      n++;const d=await inlineImage(p.image_url,fetchFn);return d?{...p,image_url:d}:null;
+    }));
+    return{...m,content:parts.filter(Boolean)};
+  }));
+  return{input:out,n};
+}
+
 function outputText(data){
   if(typeof data?.output_text==='string')return data.output_text;
   return(data?.output||[]).flatMap(item=>item?.content||[]).filter(x=>x?.type==='output_text').map(x=>x.text||'').join('\n');
@@ -65,8 +98,13 @@ module.exports=async function handler(req,res){
     if(input.schema&&typeof input.schema==='object'){
       body.text={format:{type:'json_schema',name:String(input.schemaName||'structured_response').slice(0,64),schema:input.schema,strict:true}};
     }
-    const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+process.env.OPENAI_API_KEY},body:JSON.stringify(body)});
-    const data=await response.json();
+    const send=b=>fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+process.env.OPENAI_API_KEY},body:JSON.stringify(b)});
+    let response=await send(body);
+    let data=await response.json();
+    if(!response.ok&&isImageDownloadError(data)){   // #889
+      const fixed=await inlineRemoteImages(body.input);
+      if(fixed.n){body.input=fixed.input;response=await send(body);data=await response.json();}
+    }
     if(!response.ok)return res.status(response.status).json(data);
     return res.status(200).json({content:[{type:'text',text:outputText(data)}],model:data.model,id:data.id});
   }catch(err){
