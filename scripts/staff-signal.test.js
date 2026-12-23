@@ -17,7 +17,7 @@ let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);i
       setTimeout:(f,ms)=>{const t={f,ms,dead:false};timers.push(t);return t;},clearTimeout:t=>{if(t)t.dead=true;},
       pushStaffRefresh:silent=>{log.pushes++;log.silent=silent;}
     };
-    const code=`let staffSignalTimer=null;${grabConst('STAFF_SIGNAL_FIELDS')}${['staffAffectingWrite','staffSignalSoon','sb'].map(grabFn).join('\n')};return{sb,staffAffectingWrite,staffSignalSoon}`;
+    const code=`let staffSignalTimer=null,prodWritesInFlight=0,prodWriteDoneAt=0;${grabConst('STAFF_SIGNAL_FIELDS')}${['staffAffectingWrite','staffSignalSoon','sb','sbRaw'].map(grabFn).join('\n')};return{sb,staffAffectingWrite,staffSignalSoon}`;
     const names=Object.keys(env);
     const api=new Function(...names,code)(...names.map(n=>env[n]));
     // rulează cronometrele rămase active (debounce-ul de 3 s), nu pe cele de 20 s ale timeout-ului de rețea

@@ -3801,6 +3801,10 @@ body .tt-widget .tt-panel{left:calc(100% + 14px);bottom:-84px;width:min(400px,ca
    doar cardurile din zona vizibilă — restul (sute, ~18.500 de elemente) sunt sărite până ajungi la ele cu scroll. */
 .pcx-orders-list>.pcx-order{content-visibility:auto;contain-intrinsic-size:auto 420px}
 .pcx-orders-list>.pcx-order:not(.open){contain-intrinsic-size:auto 150px}
+/* #895: „tremură imaginea când sunt multe comenzi” — înălțimea estimată (420/150 px) ≠ cea reală → la fiecare derulare pagina își schimba
+   înălțimea (55 de salturi la 186 de comenzi, 83.000 → 106.000 px) și bara/conținutul săreau. După deschidere, `pcxSettleCards` desenează
+   cardurile pe rând, în timpul liber al browserului, cu mărimea reală (`.pcx-real`); deschiderea tabului rămâne la fel de rapidă. */
+.pcx-orders-list>.pcx-order.pcx-real{content-visibility:visible;contain-intrinsic-size:none}
 .pcx-order{border:2px solid var(--b3);border-radius:var(--r2);overflow:hidden;/* fără backdrop-filter: pe ~110 carduri îngreuna mult derularea, iar fundalul cardului e deja aproape opac */box-shadow:0 6px 20px rgba(31,38,70,.07);transition:box-shadow .15s,border-color .15s}
 .pcx-order:hover{box-shadow:0 10px 30px rgba(31,38,70,.11);border-color:var(--acc)}
 .pcx-order.pcx-order-included{border-color:rgba(18,183,106,.55)}
@@ -6542,6 +6546,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:895,date:'2026-12-23',text:'Comenzi Platforme nu mai „tremură”: cardurile din afara ecranului aveau o înălțime estimată (420/150 px), diferită de cea reală, așa că la fiecare derulare pagina își schimba înălțimea (55 de salturi la 186 de comenzi) și bara și conținutul săreau. Acum, imediat după deschidere, cardurile primesc mărimea reală pe rând, în timpul liber al browserului; tabul se deschide la fel de repede (~30–60 ms), iar la derulare înălțimea nu se mai schimbă. Reparat și un bug de stoc: reîmprospătarea automată de la 20 s putea readuce cantitatea vândută veche peste o scădere tocmai salvată (la aplicarea a 110 linii pe 23.12 s-au „pierdut” 2 bucăți, corectate). Acum, în timpul aplicării sau al oricărei scrieri pe stoc, lista de produse nu mai e înlocuită cu o citire mai veche.'},
   {n:894,date:'2026-12-20',text:'Research → „💾 Poze locale” reparat: un folder legat greșit (ex. „2. Emag” sau folderul unui produs) nu mai e acceptat — apare „⚠ Folder legat greșit” cu butonul „📁 Leagă „05 Vinted - de listat””, iar fereastra pornește din folderul greșit ca să urci un nivel. Până la legarea corectă, pozele se urcă direct. Folderul produsului nu se mai creează pe ascuns: dacă dosarul arată spre un folder care nu există în rădăcină (ales cu rădăcina greșită), aplicația îl găsește singură pe cel bun (ex. IMP05…), îl salvează și aduce pozele din el.'},
   {n:893,date:'2026-12-20',text:'Research → „💾 Poze locale”: când alegi folderul produsului („📂 Alege folderul produsului” → „✓ Folosește”), pozele din el intră singure în „Poze selectate”: cele din „2. Emag” dacă există, altfel cele de la furnizor din „1. poze platforma”. Nu se copiază și nu se urcă nimic; pozele din celelalte subfoldere se pot aduce în continuare cu „📥 Pozele din folder”.'},
   {n:892,date:'2026-12-20',text:'Research → „📁 Poze din calculator” / „📋 Lipește din clipboard” / tragere în „Poze selectate”: nu mai sunt blocate de folderul de pe SSD. Înainte, fără folderul produsului ales, apărea „Alege întâi folderul produsului…” și poza nu se adăuga. Acum, dacă folderul produsului e ales, poza se salvează pe SSD ca până acum; altfel (sau dacă scrierea pe SSD nu merge) se urcă direct, fără întrebare, și apare imediat în „Poze selectate” și în descrierea amplă.'},
@@ -10589,7 +10594,16 @@ function copyProductInternalCode(id){
 }
 
 // ── SUPABASE HELPERS ──
-async function sb(method, path, body){
+// #895: scrieri pe `produse` în curs + momentul ultimei terminate. liveRefreshProducts NU înlocuiește P cu o citire pornită înainte de o scriere
+// terminată (bug real 23.12: la aplicarea a 110 linii, o reîmprospătare de la 20 s a readus `sold` vechi → 2 bucăți „pierdute”, mișcările erau corecte).
+let prodWritesInFlight=0,prodWriteDoneAt=0;
+async function sb(method, path, body, ...rest){
+  const prodW=method!=='GET'&&/^produse(\?|$)/.test(String(path||''));
+  if(prodW)prodWritesInFlight++;
+  try{return await sbRaw(method,path,body,...rest);}
+  finally{if(prodW){prodWritesInFlight--;prodWriteDoneAt=Date.now();}}
+}
+async function sbRaw(method, path, body){
   const opts={method,headers:{'Content-Type':'application/json','apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Prefer':'return=representation'}};
   if(body) opts.body=JSON.stringify(body);
   // Bug real raportat: fetch-ul simplu, fără timeout, putea rămâne agățat la infinit pe o conexiune
@@ -11672,7 +11686,9 @@ async function refreshStockOrdersLive(){
 function liveProdCols(){return PROD_COLS.split(',').filter(c=>!PROD_COLS_MISSING.has(c)).join(',');}
 async function liveRefreshProducts(){
   if(liveSyncInFlight||document.hidden||!sbReady)return;
+  if(pcomApplyInFlight||prodWritesInFlight>0)return;   // #895: în timpul aplicării / unei scrieri pe stoc, nu reîncărcăm P (ar readuce `sold` vechi)
   if(document.getElementById('ov')?.classList.contains('on'))return;
+  const liveReadAt=Date.now();
   if(document.activeElement?.matches('input,textarea,select'))return;
   liveSyncInFlight=true;
   try{
@@ -11693,6 +11709,7 @@ async function liveRefreshProducts(){
     // Fluiditate: dacă niciun produs nu s-a schimbat de la ultima citire (cazul obișnuit), nu mai
     // reconstruim nimic — înainte, tabelul Inventar (543 de rânduri, ~17.000 de elemente) se redesena
     // integral la fiecare 20s, cu o sacadare de ~0,5s, chiar dacă nu se modificase nimic.
+    if(rows&&(prodWritesInFlight>0||prodWriteDoneAt>=liveReadAt||pcomApplyInFlight)){rows=null;liveProdProbe='';liveProdFullAt=0;}   // #895: citirea e mai veche decât o scriere pe stoc → o aruncăm, reîncercăm la ciclul următor
     const sig=rows?JSON.stringify(rows):liveProdSig;
     const prodChanged=sig!==liveProdSig;liveProdSig=sig;
     const activeId=document.querySelector('.page.on')?.id?.replace(/^page-/,'');
@@ -12167,6 +12184,9 @@ var invTableStale=false;
 function goPage(id,btn){
   const pageEl=document.getElementById('page-'+id);
   if(!pageEl)return;
+  // #895: la plecarea din Comenzi Platforme cardurile revin la desenarea leneșă (cu mărimea reală memorată de `auto`) — redeschiderea rămâne rapidă
+  if(id!=='pcom'){clearTimeout(pcxSettleT);if(window.cancelIdleCallback)try{cancelIdleCallback(pcxSettleT);}catch(e){}pcxSettleT=0;document.querySelectorAll('#pcx-orders-list>.pcx-order.pcx-real').forEach(e=>e.classList.remove('pcx-real'));}
+  else setTimeout(()=>pcxSettleCards(document.getElementById('pcx-orders-list')),0);
   btn=btn||document.querySelector(`.h-tab[data-page="${id}"]`);
   if(!btn)return;
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
@@ -29420,7 +29440,7 @@ function pcxPatchChunks(host,chunks){
     tpl.innerHTML=c.h;
     if(tpl.content.children.length!==1)return false;   // bucată neobișnuită → randare completă, sigur
     const fresh=tpl.content.firstElementChild;
-    if(el){const kept=pcxMorph(el,fresh);kept._k=c.k;kept._h=c.h;byKey.delete(c.k);next.push(kept);continue;}   // actualizare pe loc, nu înlocuire
+    if(el){const real=el.classList.contains('pcx-real');const kept=pcxMorph(el,fresh);if(real)kept.classList.add('pcx-real');kept._k=c.k;kept._h=c.h;byKey.delete(c.k);next.push(kept);continue;}   // #895: păstrează mărimea reală   // actualizare pe loc, nu înlocuire
     fresh._k=c.k;fresh._h=c.h;
     next.push(fresh);
   }
@@ -29434,6 +29454,19 @@ function pcxPatchChunks(host,chunks){
   // curăță eventuale noduri text rămase între elemente (nu sunt bucăți)
   [...host.childNodes].forEach(n=>{if(n.nodeType===3&&!n.textContent.trim())n.remove();});
   return true;
+}
+// #895: cardurile încă nedesenate primesc mărimea reală în loturi mici, când browserul e liber (fără salturi la derulare).
+let pcxSettleT=0;
+function pcxSettleCards(host){
+  if(!host||pcxSettleT)return;
+  const idle=window.requestIdleCallback||(f=>setTimeout(()=>f({timeRemaining:()=>8}),60));
+  const step=dl=>{
+    pcxSettleT=0;
+    const todo=host.querySelectorAll(':scope>.pcx-order:not(.pcx-real)');if(!todo.length)return;
+    let n=0;for(const el of todo){el.classList.add('pcx-real');if(++n>=12||(dl&&dl.timeRemaining&&dl.timeRemaining()<2))break;}
+    if(n<todo.length)pcxSettleT=idle(step,{timeout:400});
+  };
+  pcxSettleT=idle(step,{timeout:400});
 }
 function pcxScrollParent(el){
   for(let p=el.parentElement;p&&p!==document.body;p=p.parentElement){const o=getComputedStyle(p).overflowY;if((o==='auto'||o==='scroll')&&p.scrollHeight>p.clientHeight)return p;}
@@ -31272,6 +31305,7 @@ function pcxRenderOrders(){
     host._pcxHtml=nextHtml;
     pcxRestoreScrollAnchor(host,anchor);
   }
+  pcxSettleCards(host);
   pcxScrollAnchorKey=null;
   // Numărători — informative, pe TOATE liniile (nu doar cele filtrate), ca la legacy (updPcomImportInfo)
   const ML=pcImpParsed.filter(pcxLineInMkt);   // #815: doar marketplace-ul ales (toate, dacă selectorul lipsește)
