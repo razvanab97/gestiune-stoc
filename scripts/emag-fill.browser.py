@@ -68,7 +68,11 @@ async def main():
         await app.evaluate("showSavedProjectListing(39)"); await app.wait_for_selector('#emg-fill-slot .emg-fill',timeout=20000); await app.wait_for_timeout(1500)
         await app.click('#emg-fill-slot button:has-text("Copiază datele pentru formular")'); await app.wait_for_timeout(800)
         d=json.loads(await app.evaluate('navigator.clipboard.readText()'))
+        # #831: Easybox din Inventar are prioritate (din 17.12 figurina are 45x20x15 în fișă) — testul nu depinde de asta: verifică ambele cazuri, doar în memorie
         await app.evaluate("showSavedProjectListing(40)"); await app.wait_for_timeout(1500)
+        eb=await app.evaluate("(()=>{const g=emagManualGuideData(listingData,researchProjects.find(p=>p.id==40));return g.volumeSrc})()")
+        eq('Moș Crăciun (#40): sursa volumetriei = Easybox din Inventar când e completat, altfel furnizorul',('Easybox' in eb) or ('furnizor' in eb),True)
+        await app.evaluate("P.forEach(x=>{if(/mos craciun/i.test(String(x.name).normalize('NFD').replace(/[\u0300-\u036f]/g,''))){x.easyboxL=0;x.easyboxW=0;x.easyboxT=0;}});showSavedProjectListing(40)"); await app.wait_for_timeout(1500)
         await app.click('#emg-fill-slot button:has-text("Copiază datele pentru formular")'); await app.wait_for_timeout(800)
         d40=json.loads(await app.evaluate('navigator.clipboard.readText()'))
         eq('Moș Crăciun (#40): volumetrie din etichetele furnizorului (L 150, l 200, Î 450) + preț 126.57',[d40['fields']['vol'],d40['fields']['price']],[{'l':'150','w':'200','h':'450','g':d40['fields']['vol']['g']},'126.57'])

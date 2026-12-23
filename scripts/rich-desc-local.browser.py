@@ -23,6 +23,8 @@ async def main():
         async def api(r):
             u=r.request.url
             if '/api/openai' in u:
+                if 'Traduce în română titlurile' in (r.request.post_data or ''):   # traducerea titlurilor de comenzi (pornește singură la încărcare, după datele reale) — nu e a testului
+                    await r.fulfill(status=200,content_type='application/json',body=json.dumps({'content':[{'type':'text','text':'[]'}]})); return
                 bd=json.loads(r.request.post_data or '{}');ai.append(bd)
                 txt=json.dumps(SECTIONS) if len(ai)==1 else json.dumps({'poze':[{'index':i,'subiect':'poza '+str(i),'sectiune':min(i,5)} for i in range(3)]})
                 await r.fulfill(status=200,content_type='application/json',body=json.dumps({'content':[{'type':'text','text':txt}]})); return

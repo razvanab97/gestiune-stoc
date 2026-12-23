@@ -42,6 +42,8 @@ async def main():
             await r.continue_()
         await pg.route('**/api/research-projects**',rp)
         async def openai(r):
+            if 'Traduce în română titlurile' in (r.request.post_data or ''):   # traducerea titlurilor de comenzi (pornește singură la încărcare, după datele reale) — nu e a testului
+                await r.fulfill(status=200,content_type='application/json',body=json.dumps({'content':[{'type':'text','text':'[]'}]})); return
             ai.append(json.loads(r.request.post_data or '{}')['messages'][0]['content'])
             await r.fulfill(status=200,content_type='application/json',body=json.dumps({'content':[{'type':'text','text':json.dumps(ANS[len(ai)-1] if len(ai)<=len(ANS) else ANS[-1])}]}))
         await pg.route('**/api/openai**',openai)
