@@ -404,6 +404,16 @@ button{cursor:pointer}
 @supports (-webkit-touch-callout:none){
   html{height:-webkit-fill-available}
 }
+/* laptop/PC (Update #465): poza produsului și textul de lângă ea (nume, coduri, cantitate, stoc) încă 20% mai mari, peste zoom-ul de 20% */
+html.staff-laptop .line{min-height:238px}
+html.staff-laptop .line-img-wrap,html.staff-laptop .line-img,html.staff-laptop .line-img-ph{width:209px;height:209px}
+html.staff-laptop .line-nm{font-size:28px}
+html.staff-laptop .line-meta{font-size:18px}
+html.staff-laptop .line-qty-lbl{font-size:14.5px}
+html.staff-laptop .line-qty{font-size:38.5px}
+html.staff-laptop .line-stock{font-size:21.5px}
+/* laptop scund (≤840 px, ex. 1280×800): poza rămâne cât era, doar textul crește — altfel caseta AWB se strivește și butoanele ies din ecran */
+@media (max-height:840px){html.staff-laptop .line{min-height:198px}html.staff-laptop .line-img-wrap,html.staff-laptop .line-img,html.staff-laptop .line-img-ph{width:174px;height:174px}}
 </style>
 </head>
 <body>
@@ -495,8 +505,16 @@ button{cursor:pointer}
 
 <script>
 // Laptop/PC (mouse, fără ecran tactil, ≥1024 px): tot Staff-ul cu 20% mai mare (Update #464). iPad/telefon rămân neatinse.
-const STAFF_ZOOM=(window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine) and (min-width:1024px)').matches&&!(navigator.maxTouchPoints>0))?1.2:1;
-if(STAFF_ZOOM!==1){document.documentElement.style.zoom=STAFF_ZOOM;document.documentElement.classList.add('staff-laptop');}
+// Pe laptopuri scunde (sub ~900 px înălțime) zoom-ul scade cât să încapă cardul (caseta AWB se strivea la 1280×800 / 1366×768).
+const STAFF_IS_LAPTOP=!!(window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine) and (min-width:1024px)').matches&&!(navigator.maxTouchPoints>0));
+let STAFF_ZOOM=1;
+function staffApplyZoom(){
+  if(!STAFF_IS_LAPTOP)return;
+  const h=window.innerHeight||900;
+  STAFF_ZOOM=Math.round(Math.min(1.2,Math.max(1,h/750))*100)/100;
+  document.documentElement.style.zoom=STAFF_ZOOM;document.documentElement.classList.add('staff-laptop');
+}
+staffApplyZoom();
 const SUPA_URL='https://fwjgtfjzgvelnmxoyief.supabase.co';
 const SUPA_KEY='sb_publishable_HcSbNgRNv9UF92O0yLoNJw_PlIU5vQt';
 async function sb(method,path,body){
@@ -834,6 +852,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:465,date:'28.12.2026',text:'💻 Pe laptop / PC, poza produsului și textul de lângă ea (numele, codurile, cantitatea în comandă și stocul ERP) sunt încă 20% mai mari. Pe ecranele de laptop mai scunde (sub 900 px înălțime, ex. 1280×800) mărirea totală e mai mică, cât încape, iar poza nu mai crește — altfel caseta AWB se strivea și butoanele ieșeau din ecran.'},
   {n:464,date:'28.12.2026',text:'💻 Pe laptop / PC tot Staff-ul e cu 20% mai mare (texte, butoane, poze, cardul comenzii), ca să se citească ușor de la distanță. Pe iPad și pe telefon nu se schimbă nimic.'},
   {n:463,date:'28.12.2026',text:'🖼 Poza produsului e cu 50% mai mare pe cardul comenzii (pe telefon, tabletă și calculator), iar eticheta mov „📦 Colet N/M” de lângă AWB e și ea cu 50% mai mare, ca să se citească ușor de la distanță.'},
   {n:462,date:'17.12.2026',text:'🗑 Comandă încărcată greșit: în „⚠ Raportează problemă” e acum, jos, butonul „🗑 Comandă încărcată greșit — scoate-o din împachetare”. Scoate TOATĂ comanda din coadă (Împachetare sau În așteptare), cu confirmare și „Anulează” 10 secunde. Nu o marchează împachetată și nu atinge stocul — comanda rămâne în Admin, de unde se corectează sau se șterge; revine în Staff doar dacă Admin o trimite din nou.'},
@@ -3324,6 +3343,7 @@ async function syncLiveLineFields(){
 // Safari pe iPad nu micșorează mereu corect 100dvh la apariția tastaturii. Folosim viewportul real
 // vizibil, ca bara de Căutare să rămână imediat deasupra tastaturii și textul introdus să se vadă.
 function syncStaffViewport(){
+  staffApplyZoom();
   // cu zoom (laptop), înălțimea în px CSS = ecranul vizibil / zoom, altfel pagina ar ieși cu 20% sub ecran
   const h=Math.round(window.visualViewport?.height||window.innerHeight);
   document.documentElement.style.setProperty('--staff-vh',(STAFF_ZOOM!==1?Math.floor(h/STAFF_ZOOM):h)+'px');
@@ -3332,6 +3352,7 @@ syncStaffViewport();
 window.visualViewport?.addEventListener('resize',syncStaffViewport);
 window.visualViewport?.addEventListener('scroll',()=>{syncStaffViewport();pinStaffFrame();});
 window.addEventListener('orientationchange',()=>setTimeout(syncStaffViewport,150));
+if(STAFF_IS_LAPTOP)window.addEventListener('resize',syncStaffViewport);
 
 async function load(){
   renderStaffNameBadge();
