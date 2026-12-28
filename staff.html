@@ -377,7 +377,7 @@ button{cursor:pointer}
 }
 /* Staff se folosește pe iPad: ecranul rămâne fix, bara de sus rămâne vizibilă, iar doar comanda
    din zona principală se derulează. 16px+ la controale evită zoom-ul automat din Safari. */
-@media (min-width:601px) and (max-width:1366px){
+@media (min-width:601px) and (max-width:1366px),(min-width:1024px) and (hover:hover) and (pointer:fine) and (orientation:landscape){
   .wrap{max-width:1180px;padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
   .hdr{margin-bottom:6px}.progress-bar-wrap{margin-bottom:10px}.tabbar{margin-bottom:12px}
   .tab-btn{min-height:58px;font-size:16px}.tab-btn .ic{font-size:21px}
@@ -387,7 +387,8 @@ button{cursor:pointer}
 /* iPad în landscape, cu barele Safari vizibile: fluxul principal trebuie să rămână un singur ecran.
    Pentru comenzile cu mai multe produse păstrăm lista completă; dacă sunt excepțional de multe linii,
    doar lista internă poate derula, fără să mute antetul, navigația sau butonul de confirmare. */
-@media (min-width:768px) and (max-width:1366px) and (orientation:landscape){
+/* laptop/PC (Update #464): cu zoom 1.2 se folosește aspectul compact de tabletă culcată, ca butoanele să încapă pe ecran */
+@media (min-width:768px) and (max-width:1366px) and (orientation:landscape),(min-width:1024px) and (hover:hover) and (pointer:fine) and (orientation:landscape){
   .wrap{padding-top:calc(7px + env(safe-area-inset-top));padding-bottom:calc(7px + env(safe-area-inset-bottom));grid-template-rows:auto auto auto auto auto minmax(0,1fr)}
   .hdr{margin-bottom:1px}.hdr h1{font-size:18px}.hdr-title{gap:7px}.order-count{font-size:14px}.update-btn{font-size:11px;padding:3px 7px}.refresh-btn{font-size:12px;padding:4px 8px}.staff-name-badge{font-size:13px;padding:4px 9px}.sync-dot{width:8px;height:8px}
   .progress-bar-wrap{gap:8px;margin:2px 0 5px}.progress-bar{height:5px}.progress-pct{font-size:13px}
@@ -493,6 +494,9 @@ button{cursor:pointer}
 <div class="msg-overlay stockq-overlay" id="stockq-overlay"><div class="msg-modal" id="stockq-body"></div></div>
 
 <script>
+// Laptop/PC (mouse, fără ecran tactil, ≥1024 px): tot Staff-ul cu 20% mai mare (Update #464). iPad/telefon rămân neatinse.
+const STAFF_ZOOM=(window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine) and (min-width:1024px)').matches&&!(navigator.maxTouchPoints>0))?1.2:1;
+if(STAFF_ZOOM!==1){document.documentElement.style.zoom=STAFF_ZOOM;document.documentElement.classList.add('staff-laptop');}
 const SUPA_URL='https://fwjgtfjzgvelnmxoyief.supabase.co';
 const SUPA_KEY='sb_publishable_HcSbNgRNv9UF92O0yLoNJw_PlIU5vQt';
 async function sb(method,path,body){
@@ -644,7 +648,7 @@ function prodGalleryGo(d){if(PGAL.imgs.length>1)prodGalleryShow(PGAL.i+d);}
 function prodGalleryToggleZoom(cx,cy){
   const img=document.getElementById('pgal-img');
   if(PGAL.zoom){PGAL.zoom=false;PGAL.tx=PGAL.ty=0;}
-  else{const r=img.getBoundingClientRect();PGAL.zoom=true;PGAL.tx=(r.left+r.width/2-cx)*1.5;PGAL.ty=(r.top+r.height/2-cy)*1.5;}
+  else{const r=img.getBoundingClientRect();PGAL.zoom=true;PGAL.tx=(r.left+r.width/2-cx)*1.5/STAFF_ZOOM;PGAL.ty=(r.top+r.height/2-cy)*1.5/STAFF_ZOOM;}
   prodGalleryApply();
 }
 (function(){
@@ -658,7 +662,7 @@ function prodGalleryToggleZoom(cx,cy){
     const d=PGAL.drag;if(!on()||!d)return;
     const dx=e.clientX-d.x,dy=e.clientY-d.y;
     if(Math.abs(dx)>8||Math.abs(dy)>8)d.moved=true;
-    if(PGAL.zoom&&d.moved){PGAL.tx=d.tx+dx;PGAL.ty=d.ty+dy;prodGalleryApply();}
+    if(PGAL.zoom&&d.moved){PGAL.tx=d.tx+dx/STAFF_ZOOM;PGAL.ty=d.ty+dy/STAFF_ZOOM;prodGalleryApply();}
   });
   document.addEventListener('pointerup',e=>{
     const d=PGAL.drag;PGAL.drag=null;if(!on()||!d)return;
@@ -830,6 +834,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:464,date:'28.12.2026',text:'💻 Pe laptop / PC tot Staff-ul e cu 20% mai mare (texte, butoane, poze, cardul comenzii), ca să se citească ușor de la distanță. Pe iPad și pe telefon nu se schimbă nimic.'},
   {n:463,date:'28.12.2026',text:'🖼 Poza produsului e cu 50% mai mare pe cardul comenzii (pe telefon, tabletă și calculator), iar eticheta mov „📦 Colet N/M” de lângă AWB e și ea cu 50% mai mare, ca să se citească ușor de la distanță.'},
   {n:462,date:'17.12.2026',text:'🗑 Comandă încărcată greșit: în „⚠ Raportează problemă” e acum, jos, butonul „🗑 Comandă încărcată greșit — scoate-o din împachetare”. Scoate TOATĂ comanda din coadă (Împachetare sau În așteptare), cu confirmare și „Anulează” 10 secunde. Nu o marchează împachetată și nu atinge stocul — comanda rămâne în Admin, de unde se corectează sau se șterge; revine în Staff doar dacă Admin o trimite din nou.'},
   {n:461,date:'11.12.2026',text:'📦 Verificare stoc — „Mai târziu” are acum durate la alegere: 10 min, 30 min, 1 oră sau 3 ore (înainte era doar 3 ore). Apeși durata, iar întrebarea revine după atât. O întrebare nouă de la Admin apare oricum, chiar dacă ai amânat.'},
@@ -3319,8 +3324,9 @@ async function syncLiveLineFields(){
 // Safari pe iPad nu micșorează mereu corect 100dvh la apariția tastaturii. Folosim viewportul real
 // vizibil, ca bara de Căutare să rămână imediat deasupra tastaturii și textul introdus să se vadă.
 function syncStaffViewport(){
+  // cu zoom (laptop), înălțimea în px CSS = ecranul vizibil / zoom, altfel pagina ar ieși cu 20% sub ecran
   const h=Math.round(window.visualViewport?.height||window.innerHeight);
-  document.documentElement.style.setProperty('--staff-vh',h+'px');
+  document.documentElement.style.setProperty('--staff-vh',(STAFF_ZOOM!==1?Math.floor(h/STAFF_ZOOM):h)+'px');
 }
 syncStaffViewport();
 window.visualViewport?.addEventListener('resize',syncStaffViewport);
