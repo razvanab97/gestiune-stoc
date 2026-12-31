@@ -3898,6 +3898,10 @@ body .tt-widget .tt-panel{left:calc(100% + 14px);bottom:-84px;width:min(400px,ca
 .pcx-inc-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
 .pcx-inc-hd span{color:var(--t2)}
 .pcx-inc-hd .pcx-bl-f{margin-left:auto}
+.pcx-noprod-band{background:var(--rd-bg,#FEF3F2);border-color:rgba(217,45,32,.45)}
+.pcx-np-pick{position:relative;flex:1 1 260px;min-width:220px}.pcx-np-pick input{width:100%;padding:6px 10px;border:1px solid var(--b2);border-radius:8px;font-size:14px}
+.pcx-np-res{position:absolute;left:0;right:0;top:100%;z-index:30;background:var(--bg,#fff);border:1px solid var(--b2);border-radius:8px;box-shadow:var(--sh);max-height:260px;overflow:auto}
+.pcx-np-res div{padding:7px 10px;cursor:pointer;font-size:14px}.pcx-np-res div:hover{background:var(--acc-light)}
 .pcx-inc-row{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;padding:6px 0;border-top:1px solid rgba(247,144,9,.25)}
 .pcx-inc-row .pl{font-size:13px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--surf);border:1px solid var(--b2)}
 .pcx-inc-row a{color:var(--acc);font-weight:700;font-family:var(--mono);cursor:pointer}
@@ -6547,6 +6551,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:900,date:'2026-12-31',text:'Comenzi împachetate fără produs + „produs principal sau doar pentru comanda asta”, decis direct. (1) În Comenzi Platforme apare o bandă roșie „📦 Comenzi împachetate fără produs” cu comenzile care au plecat din depozit (AWB, finalizate în Staff), dar n-au produs asociat: cauți produsul, confirmi, iar stocul lui scade imediat. (2) Când alegi un produs pe o comandă eMAG/Trendyol al cărei anunț n-are încă asociere, aplicația întreabă: e produsul PRINCIPAL al anunțului (se salvează asocierea, comenzile viitoare vin direct pe el) sau doar pentru comanda asta (înlocuitor — data viitoare te întreabă din nou)? Aceeași alegere și când anunțul e asociat cu alt produs.'},
   {n:899,date:'2026-12-31',text:'Produse de sezon arhivate (ex. Crăciun), decis direct: rămân la vânzare pe eMAG și Trendyol. O comandă pe un produs arhivat se include normal în Comenzi Platforme și scade din stocul lui arhivat (la 60 de minute după împachetare); eticheta e acum „🎄 arhivă sezon”, nu mai cere dezarhivarea. Staff vede pe card „Din arhiva de sezon”, iar „Stoc ERP” scade deja comenzile împachetate care încă nu s-au scăzut (Staff #467). Produsele arhivate nu apar în „de comandat”.'},
   {n:898,date:'2026-12-31',text:'Stocul se scade singur la 60 de minute după împachetare, cerut direct („cum facem cu Aplică import, mi se pare că nu mai funcționează cum trebuie”): o funcție nouă în baza de date (SQL dat în chat, de rulat o dată) scade, la fiecare 10 minute, stocul comenzilor împachetate în Staff de cel puțin o oră — o singură dată, calculat direct în bază, cu mișcare în 🔔 și rând în Jurnal. „Aplică import” folosește aceeași funcție și rămâne doar plasă de siguranță. Reparat și motivul pentru care cifrele „fugeau”: scăderea din Admin scria stocul din copia din memorie și putea șterge o numărătoare făcută între timp în Staff; iar numărătoarea din Staff nu ținea cont de comenzile deja împachetate (Staff #466).'},
   {n:897,date:'2026-12-31',text:'Categorii produse puse în ordine, cerut direct („nu toate produsele sunt în categoriile potrivite”): o listă fixă de 18 categorii (Crăciun, Jucării & jocuri, Textile casă, Organizare & depozitare, Casă & bucătărie, Birou & PC, Unelte & electrice, Lumini & lămpi, Genți, ghiozdane & călătorie, Decor, Mobilier, Baie, Animale de companie, Umerașe & cuiere, Auto, Sport & exterior, Bar & vin, Frumusețe & îngrijire), iar toate cele 621 de produse active au fost verificate pe rând și mutate în categoria potrivită (în vechea „Umerașe” erau 76 de produse, doar 5 umerașe). Alegerea categoriei și sugestia AI propun acum doar aceste 18 (plus ce adaugi tu de acum); lista veche de 140+ categorii salvată în browser nu mai apare.'},
@@ -31480,6 +31485,7 @@ function renderPcomRedesign(){
              desfășurată la click — vezi renderPcxBacklog(). Calculată din comenzile deschise (cerut − stoc − pe drum), nu o
              listă ținută de mână; nu scrie nimic. Banda își schimbă doar textul la randare, lista se deschide doar la click. -->
         <div id="pcx-packed-pending" class="pcx-inc" style="display:none"></div>
+        <div id="pcx-packed-noprod" class="pcx-inc pcx-noprod-band" style="display:none"></div>
         <div id="pcx-incomplete" class="pcx-inc" style="display:none"></div>
         <div id="pcx-stock-shortage" class="pcx-bl"></div>
         <!-- „🧮 Simulare stoc după AWB” (#772, cerut direct: „daca adaug AWB-uri, sa se scada artificial din produsele aflate in stoc,
@@ -31844,10 +31850,32 @@ async function pcomFixCodeMappingsAfterPick(line,id){
   const pl=line.platforma;if(pl!=='emag'&&pl!=='trendyol')return;
   const codes=[...new Set([line.pnk,line.pnkEmag].filter(Boolean).map(String))];if(!codes.length)return;
   const wrong=SYNCM.filter(m=>m.platforma===pl&&m.confirmat&&codes.includes(String(m.idExtern))&&m.produsId&&m.produsId!==id);
-  if(!wrong.length)return;
   const np=P.find(p=>p.id===id);if(!np)return;
+  // #900: nicio asociere confirmată pe aceste coduri → întreabă dacă e produsul PRINCIPAL al anunțului (se salvează)
+  // sau doar un înlocuitor pentru comanda asta (nu se salvează; la următoarea comandă te întreabă din nou).
+  if(!wrong.length){
+    const same=SYNCM.some(m=>m.platforma===pl&&m.confirmat&&codes.includes(String(m.idExtern))&&m.produsId===id);
+    const isSet=SYNCM.some(m=>m.platforma===pl&&codes.includes(String(m.idExtern))&&syncMapIsSet(m));
+    if(same||isSet)return;
+    if(!confirm(`„${np.name}” este produsul PRINCIPAL al acestui anunț ${pcomPlatLabel(pl)} (${codes.join(' / ')})?
+
+OK = da, salvez asocierea: comenzile viitoare pe acest anunț vin direct pe „${np.name}”.
+Anulează = doar pentru comanda asta (înlocuitor) — la următoarea comandă te întreb din nou.`))return;
+    let added=0;
+    for(const code of codes){
+      try{
+        const un=SYNCM.find(m=>m.platforma===pl&&String(m.idExtern)===code&&m.produsId===id);
+        if(un){const rows=await dbPatch('platforma_mapari?id=eq.'+un.id,{confirmat:true});const k=SYNCM.findIndex(x=>x.id===un.id);if(k>=0)SYNCM[k]=rows&&rows[0]?dbToSyncMap(rows[0]):{...SYNCM[k],confirmat:true};added++;continue;}
+        const[row]=await dbPost('platforma_mapari',syncMapToDb({platforma:pl,titluExtern:String(line.titluExtern||'').slice(0,300)||`Cod ${code}`,idExtern:code,produsId:id,confirmat:true}));
+        if(row){SYNCM.unshift(dbToSyncMap(row));added++;}
+      }catch(e){console.warn('Asociere nouă eșuată',code,e);}
+    }
+    syncMapIndexReset();
+    toast(added?`Asociere salvată ✓ — ${codes.join(' / ')} → „${np.name}”`:'Nu am putut salva asocierea — verifică în Sincronizare',added?undefined:'err');
+    return;
+  }
   const nm=pid=>(P.find(p=>p.id===pid)||{}).name||('#'+pid);
-  if(!confirm(`Codurile acestei oferte ${pcomPlatLabel(pl)} sunt asociate permanent cu alt produs:\n${wrong.map(m=>`• ${m.idExtern} → „${nm(m.produsId)}"`).join('\n')}\n\nLe asociez cu „${np.name}", ca și comenzile viitoare cu aceste coduri să vină direct pe produsul corect?`))return;
+  if(!confirm(`Produs PRINCIPAL sau doar pentru comanda asta?\n\nCodurile acestei oferte ${pcomPlatLabel(pl)} sunt asociate permanent cu alt produs:\n${wrong.map(m=>`• ${m.idExtern} → „${nm(m.produsId)}"`).join('\n')}\n\nOK = „${np.name}” e produsul principal: mut asocierea, comenzile viitoare vin direct pe el.\nAnulează = doar pentru comanda asta (înlocuitor) — asocierea rămâne neschimbată.`))return;
   let ok=0;
   for(const m of wrong){
     try{await dbPatch(`platforma_mapari?id=eq.${m.id}`,{produs_id:id});m.produsId=id;ok++;syncMapIndexReset();}
@@ -32145,6 +32173,7 @@ async function pcomLoadPackedPending(force){
     const prevSig=PCOM_PACKED.rows.map(r=>r.id).join(',');
     PCOM_PACKED.rows=await dbGet('platforma_comenzi?impachetat=eq.true&staff_finalizat_at=not.is.null&efecte_aplicate=eq.false&anulata=eq.false&staff_blocked=eq.false&produs_id=not.is.null&select=*&order=impachetat_at.asc')||[];
     PCOM_PACKED.loaded=true;
+    pcomLoadPackedNoProd();   // #900: împachetate fără produs (aceeași cadență)
     // etichetele „AWB emis — de aplicat” din previzualizare depind de aceste rânduri → o randare în plus doar când s-au schimbat
     if(prevSig!==PCOM_PACKED.rows.map(r=>r.id).join(',')&&!pcomApplyInFlight&&document.getElementById('page-pcom')?.classList.contains('on')){renderPcomImportPreview();return PCOM_PACKED.rows;}
   }catch(e){console.warn('Comenzi împachetate neaplicate — citire eșuată:',e);}
@@ -32236,6 +32265,51 @@ async function pcomApplyPackedPending(which,ask){
   if(typeof renderRecentAppliesCard==='function')renderRecentAppliesCard();
   pcomLoadPackedPending(true);
   return res;
+}
+// #900: comenzi împachetate în Staff FĂRĂ produs asociat (AWB fără produs, #780) — nu pot scădea stocul până nu alegi produsul.
+// Banda roșie le arată; la alegere: produsul se scrie pe rând, stocul se scade imediat (marfa a plecat deja), apoi întrebarea
+// „produs principal al anunțului / doar pentru comanda asta” (pcomFixCodeMappingsAfterPick).
+let PCOM_NOPROD={rows:[],at:0,busy:false};
+async function pcomLoadPackedNoProd(){
+  if(!sbReady||PCOM_NOPROD.busy||Date.now()-PCOM_NOPROD.at<25000)return;
+  PCOM_NOPROD.at=Date.now();
+  try{PCOM_NOPROD.rows=await dbGet('platforma_comenzi?impachetat=eq.true&staff_finalizat_at=not.is.null&efecte_aplicate=eq.false&anulata=eq.false&produs_id=is.null&select=id,platforma,comanda_id,titlu_extern,cantitate,pnk,cod_produs,data,staff_finalizat_at,impachetat_at&order=staff_finalizat_at.asc&limit=200')||[];}
+  catch(e){console.warn('Împachetate fără produs — citire eșuată:',e);}
+  renderPcxPackedNoProd();
+}
+function renderPcxPackedNoProd(){
+  const host=document.getElementById('pcx-packed-noprod');if(!host)return;
+  const rows=(PCOM_NOPROD.rows||[]).filter(r=>!r.produs_id);
+  if(!rows.length){host.innerHTML='';host.style.display='none';return;}
+  if(host.contains(document.activeElement))return;   // nu rescrie în timp ce cauți un produs
+  host.style.display='';
+  host.innerHTML=`<div class="pcx-inc-hd"><b>📦 ${rows.length} ${rows.length===1?'comandă împachetată fără produs':'comenzi împachetate fără produs'}</b><span>— au plecat din depozit, dar stocul nu se poate scădea până nu alegi produsul. La alegere stocul se scade imediat.</span></div>`
+    +rows.map(r=>`<div class="pcx-inc-row"><span class="pl">${esc(pcomPlatLabel(r.platforma))}</span><a onclick="aiChatGoToOrders('${esc(String(r.comanda_id||'').replace(/'/g,''))}')">#${esc(r.comanda_id||'—')}</a><span class="pcx-inc-n">${fmtQty(r.cantitate)}×</span><span class="pcx-inc-m" title="Denumirea de pe site">${esc(String(r.titlu_extern||'').slice(0,90))}</span>
+      <div class="pcx-np-pick"><input type="text" placeholder="Caută produsul din stoc…" oninput="pcomNoProdSearch(${r.id},this.value)" onblur="setTimeout(()=>{const b=document.getElementById('pcx-np-res-${r.id}');if(b)b.style.display='none'},200)"><div class="pcx-np-res" id="pcx-np-res-${r.id}" style="display:none"></div></div></div>`).join('');
+}
+function pcomNoProdSearch(id,q){
+  const box=document.getElementById('pcx-np-res-'+id);if(!box)return;
+  const query=String(q||'').trim();
+  if(!query){box.style.display='none';box.innerHTML='';return;}
+  const hits=smartFilter(P,query,smartProdText).slice(0,8);
+  box.innerHTML=hits.length?hits.map(p=>`<div onmousedown="event.preventDefault()" onclick="pcomNoProdPick(${id},${p.id})">${esc(p.name||'—')}${p.sku?' · '+esc(p.sku):''} <small style="color:var(--t3)">stoc ${fmtQty(qty(p))}${p.archived?' · 🎄 arhivă':''}</small></div>`).join(''):'<div style="cursor:default;color:var(--t3)">Niciun produs găsit</div>';
+  box.style.display='block';
+}
+async function pcomNoProdPick(rowId,prodId){
+  const r=(PCOM_NOPROD.rows||[]).find(x=>x.id===rowId),p=P.find(x=>x.id===prodId);
+  if(!r||!p||r._busy)return;
+  if(!confirm(`Comanda #${r.comanda_id||'—'} (${fmtQty(r.cantitate)}× „${String(r.titlu_extern||'').slice(0,80)}”) a fost trimisă cu „${p.name}”?\n\nStocul lui „${p.name}” scade acum cu ${fmtQty(r.cantitate)} buc.`))return;
+  r._busy=true;
+  try{
+    const upd=await dbPatch(`platforma_comenzi?id=eq.${rowId}&produs_id=is.null`,{produs_id:p.id,produs_nume:p.name});
+    if(!upd?.length){toast('Comanda a primit între timp un produs (alt tab) — reîncarc lista','err');PCOM_NOPROD.at=0;r._busy=false;await pcomLoadPackedNoProd();return;}
+    const row={...r,...upd[0],produs_id:p.id};
+    const res=await pcomApplyPackedRows([{r:row,p}]);
+    PCOM_NOPROD.rows=PCOM_NOPROD.rows.filter(x=>x.id!==rowId);renderPcxPackedNoProd();
+    renderTable();renderToday();renderDashboard();
+    toast(res.ok?`✓ #${r.comanda_id||'—'} → „${p.name}”: stoc scăzut cu ${fmtQty(r.cantitate)}`:`Produs salvat pe comandă; stocul era deja scăzut`);
+    await pcomFixCodeMappingsAfterPick({platforma:r.platforma,pnk:r.pnk,pnkEmag:r.cod_produs,titluExtern:r.titlu_extern},p.id);
+  }catch(e){r._busy=false;toast('Nu am putut salva produsul: '+(e.message||e),'err');}
 }
 function renderPcxPackedPending(){
   const host=document.getElementById('pcx-packed-pending');if(!host)return;
