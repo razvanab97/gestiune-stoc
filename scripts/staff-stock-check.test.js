@@ -7,7 +7,7 @@ const grabFn=n=>{let i=src.indexOf('async function '+n+'(');if(i<0)i=src.indexOf
 const grabConst=n=>{const i=src.indexOf('const '+n+'=');if(i<0)throw new Error('lipsește '+n);return src.slice(i,src.indexOf(';\n',i)+2);};
 let failed=0;const eq=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)failed++;console.log((ok?'OK   ':'FAIL ')+n+(ok?'':`\n       primit:   ${JSON.stringify(a)}\n       așteptat: ${JSON.stringify(b)}`));};
 
-const fns=['platformLabel','stockqReservedFor','staffStockQty','staffSetStock','stockqParse','stockqBusyProductIds','stockqCandidates','loadStockCheck','saveStockCheck','stockqSnoozeRead','stockqSnoozed','stockqList','stockqClose','maybeShowStockQ','pollStockQ','renderStockQ','stockqAnswerOther','stockqAnswer','stockqLater','findProdus'];
+const fns=['platformLabel','stockqReservedFor','staffStockQty','staffPendingPackedQty','staffSetStock','stockqParse','stockqBusyProductIds','stockqCandidates','loadStockCheck','saveStockCheck','stockqSnoozeRead','stockqSnoozed','stockqList','stockqClose','maybeShowStockQ','pollStockQ','renderStockQ','stockqAnswerOther','stockqAnswer','stockqLater','findProdus'];
 const code=grabConst('STOCKQ_KEY')+grabConst('STOCKQ_LATER_OPTS')+'let STOCKQ={ask:{},p:{},log:[]},stockqBusy=false,stockqStep="ask",stockqId=null;\n'+fns.map(grabFn).join('\n')+
   ';return{stockqBusyProductIds,stockqCandidates,maybeShowStockQ,pollStockQ,renderStockQ,stockqAnswer,stockqAnswerOther,stockqLater,stockqSnoozed,stockqSnoozeRead,get stockqStep(){return stockqStep},set stockqStep(v){stockqStep=v},get stockqId(){return stockqId}}';
 // partea din Admin (index.html)
@@ -21,6 +21,7 @@ async function main(){
     if(url.startsWith('produse?id=eq.')){const id=+url.match(/eq\.(\d+)/)[1],p=db.produse.find(x=>x.id===id);if(m==='GET')return p?[{...p}]:[];Object.assign(p,body);return[{...p}];}
     if(url.startsWith('setari_app?key=eq.')){const k=url.match(/eq\.([a-z_]+)/)[1];if(m==='GET')return k in db.setari?[{value:db.setari[k]}]:[];if(m==='PATCH'){if(!(k in db.setari))return[];db.setari[k]=body.value;return[{}];}}
     if(url==='setari_app'){db.setari[body.key]=body.value;return[body];}
+    if(url.startsWith('platforma_comenzi?produs_id=eq.')){const id=+url.match(/eq\.(\d+)/)[1];return (db.pending||[]).filter(r=>r.produs_id===id);}
     if(url==='activitate_stoc'){db.act.push(body);return[body];}
     if(url==='comenzi_stoc'){db.cs.push(body);return[body];}
     throw new Error('url neașteptat '+m+' '+url);
@@ -125,6 +126,19 @@ async function main(){
    el('notif-badge').style={};n.renderNotif();const h=el('notif-list').innerHTML;
    eq('banda „Ajunse la stoc 0” cu 2 produse, rânduri roșii, sursa fără marcaj, mișcări pe zile',[h.includes('Ajunse la stoc 0'),(h.match(/class="notif-row nf-mv notif-zero/g)||[]).length,h.includes('Verificare stoc Staff · stoc 0'),h.includes('nf-day first">Azi')],[true,2,false,true]);
    eq('cifra „la stoc 0” sus + badge-ul numără doar ce e nou',[h.includes('<b>2</b>la stoc 0'),el('notif-badge').textContent],[true,1]);}
+
+  console.log('\n— #466: împachetate încă nescăzute —');
+  {const d2={p:{id:9,name:'X',bought:10,sold:4},pend:[{produs_id:9,cantitate:1}],cs:[]};
+   const sb2=async(m,url,body)=>{if(url.startsWith('produse?id=eq.9')){if(m==='GET')return[{...d2.p}];Object.assign(d2.p,body);return[{...d2.p}];}
+     if(url.startsWith('platforma_comenzi?produs_id=eq.9')){if(!/impachetat=eq\.true&efecte_aplicate=eq\.false&anulata=eq\.false/.test(url))throw new Error('filtru');return d2.pend;}
+     if(url==='comenzi_stoc'){d2.cs.push(body);return[body];}if(url==='activitate_stoc')return[body];throw new Error('url '+url);};
+   const f=new Function('sb','logActivity','staffName',grabFn('staffPendingPackedQty')+grabFn('staffSetStock')+';return staffSetStock;')(sb2,()=>{},'T');
+   const p={id:9,name:'X'};await f(p,3,'Verificare stoc Staff');
+   eq('raft 3 + 1 împachetat nescăzut → ERP 4',d2.p.bought-d2.p.sold,4);
+   eq('istoricul păstrează numărat + în așteptare',[d2.cs[0].details[0].counted,d2.cs[0].details[0].pendingPacked,d2.cs[0].details[0].stockAfter],[3,1,4]);
+   d2.pend=[];await f(p,4,'Verificare stoc Staff');eq('fără comenzi în așteptare → ERP = numărat',d2.p.bought-d2.p.sold,4);
+   const g=new Function('sb',grabFn('staffPendingPackedQty')+';return staffPendingPackedQty;')(async()=>{throw new Error('net')});
+   eq('citire eșuată → 0 (comportamentul vechi)',await g(9),0);}
 
   console.log('\n— Legături —');
   eq('saveStaffStock folosește aceeași scriere',/staffSetStock\(p,target,'Raport stoc Staff'\)/.test(grabFn('saveStaffStock')),true);

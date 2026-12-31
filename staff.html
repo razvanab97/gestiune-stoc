@@ -852,6 +852,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:466,date:'31.12.2026',text:'📦 Numărătoarea de stoc (Verificare stoc / Raport stoc) ține cont acum de comenzile deja împachetate, dar încă nescăzute din stoc: dacă pe raft sunt 3 și o comandă de 1 buc. tocmai a fost împachetată, stocul se pune 3 + 1, iar după scăderea automată ajunge corect la 3. Înainte, bucata se scădea de două ori.'},
   {n:465,date:'28.12.2026',text:'💻 Pe laptop / PC, poza produsului și textul de lângă ea (numele, codurile, cantitatea în comandă și stocul ERP) sunt încă 20% mai mari. Pe ecranele de laptop mai scunde (sub 900 px înălțime, ex. 1280×800) mărirea totală e mai mică, cât încape, iar poza nu mai crește — altfel caseta AWB se strivea și butoanele ieșeau din ecran.'},
   {n:464,date:'28.12.2026',text:'💻 Pe laptop / PC tot Staff-ul e cu 20% mai mare (texte, butoane, poze, cardul comenzii), ca să se citească ușor de la distanță. Pe iPad și pe telefon nu se schimbă nimic.'},
   {n:463,date:'28.12.2026',text:'🖼 Poza produsului e cu 50% mai mare pe cardul comenzii (pe telefon, tabletă și calculator), iar eticheta mov „📦 Colet N/M” de lângă AWB e și ea cu 50% mai mare, ca să se citească ușor de la distanță.'},
@@ -2817,21 +2818,32 @@ function parseStaffStock(raw){return Number(String(raw||'').trim().replace(/\s/g
 // Scrierea comună a unui stoc fizic numărat (Raport stoc + Verificare stoc mic): recitește produsul chiar
 // înainte de scriere (o vânzare sincronizată între timp nu se anulează), scrie diferența în bought/sold,
 // plus activitate_stoc, comenzi_stoc și jurnalul Staff. Întoarce {before,delta}.
+// #466: câte bucăți din produs sunt în comenzi împachetate, dar încă nescăzute din stoc. Eroare de citire → 0 (comportamentul vechi).
+async function staffPendingPackedQty(id){
+  try{
+    const rows=await sb('GET',`platforma_comenzi?produs_id=eq.${id}&impachetat=eq.true&efecte_aplicate=eq.false&anulata=eq.false&staff_finalizat_at=not.is.null&select=cantitate`);
+    return (rows||[]).reduce((t,r)=>t+(Number(r.cantitate)||0),0);
+  }catch(e){console.warn('împachetate nescăzute:',e);return 0;}
+}
 async function staffSetStock(p,target,sursa){
   const rows=await sb('GET',`produse?id=eq.${p.id}&select=id,name,bought,sold,price_buy_ttc`),fresh=rows[0];
   if(!fresh)throw new Error('Produsul nu mai există în baza de date.');
   Object.assign(p,{bought:fresh.bought,sold:fresh.sold});   // copia locală = ERP-ul de acum, chiar dacă nu e nimic de scris
-  const before=Number(fresh.bought||0)-Number(fresh.sold||0),delta=target-before;
+  // #466: bucățile din comenzi deja ÎMPACHETATE, dar încă nescăzute din stoc (se scad singure la 60 min, Update #898
+  // Admin), nu mai sunt pe raft, dar sunt încă în ERP. Fără ele, numărătoarea punea ERP = raft, iar scăderea de mai
+  // târziu le scădea a doua oară. Deci ERP = numărat + ce urmează să se scadă.
+  const pending=await staffPendingPackedQty(p.id);
+  const before=Number(fresh.bought||0)-Number(fresh.sold||0),erpTarget=target+pending,delta=erpTarget-before;
   if(delta!==0){
     const body=delta>0?{bought:Number(fresh.bought||0)+delta}:{sold:Number(fresh.sold||0)-delta};
     const saved=await sb('PATCH',`produse?id=eq.${p.id}`,body);
     Object.assign(p,saved[0]||body);
     const movement={tip:delta>0?'in':'out',product_id:p.id,product_name:fresh.name||p.name||'',qty:Math.abs(delta),sursa:target===0?sursa+' · stoc 0':sursa};   // „· stoc 0” → rând roșu distinct în notificările Admin (#457)
     await sb('POST','activitate_stoc',movement).catch(e=>console.warn('activitate_stoc:',e));
-    await sb('POST','comenzi_stoc',{source:sursa,total_items:1,total_qty:Math.abs(delta),total_value:Math.round(Math.abs(delta)*Number(fresh.price_buy_ttc||0)*100)/100,updated_count:1,created_count:0,skipped_count:0,details:[{status:'actualizat',productId:p.id,sku:p.sku||'',name:fresh.name||p.name||'',qty:delta,stockBefore:before,stockAfter:target,staff:staffName||''}]}).catch(e=>console.warn('comenzi_stoc:',e));
-    logActivity(sursa==='Raport stoc Staff'?'raport_stoc_actualizat':'verificare_stoc_actualizat',null,{productId:p.id,stockBefore:before,stockAfter:target,delta,staff:staffName||''});
+    await sb('POST','comenzi_stoc',{source:sursa,total_items:1,total_qty:Math.abs(delta),total_value:Math.round(Math.abs(delta)*Number(fresh.price_buy_ttc||0)*100)/100,updated_count:1,created_count:0,skipped_count:0,details:[{status:'actualizat',productId:p.id,sku:p.sku||'',name:fresh.name||p.name||'',qty:delta,stockBefore:before,stockAfter:erpTarget,counted:target,pendingPacked:pending,staff:staffName||''}]}).catch(e=>console.warn('comenzi_stoc:',e));
+    logActivity(sursa==='Raport stoc Staff'?'raport_stoc_actualizat':'verificare_stoc_actualizat',null,{productId:p.id,stockBefore:before,stockAfter:erpTarget,counted:target,pendingPacked:pending,delta,staff:staffName||''});
   }
-  return{before,delta};
+  return{before,delta,pending};
 }
 async function saveStaffStock(){
   if(stockSaveBusy)return;

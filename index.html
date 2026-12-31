@@ -6547,6 +6547,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:898,date:'2026-12-31',text:'Stocul se scade singur la 60 de minute după împachetare, cerut direct („cum facem cu Aplică import, mi se pare că nu mai funcționează cum trebuie”): o funcție nouă în baza de date (SQL dat în chat, de rulat o dată) scade, la fiecare 10 minute, stocul comenzilor împachetate în Staff de cel puțin o oră — o singură dată, calculat direct în bază, cu mișcare în 🔔 și rând în Jurnal. „Aplică import” folosește aceeași funcție și rămâne doar plasă de siguranță. Reparat și motivul pentru care cifrele „fugeau”: scăderea din Admin scria stocul din copia din memorie și putea șterge o numărătoare făcută între timp în Staff; iar numărătoarea din Staff nu ținea cont de comenzile deja împachetate (Staff #466).'},
   {n:897,date:'2026-12-31',text:'Categorii produse puse în ordine, cerut direct („nu toate produsele sunt în categoriile potrivite”): o listă fixă de 18 categorii (Crăciun, Jucării & jocuri, Textile casă, Organizare & depozitare, Casă & bucătărie, Birou & PC, Unelte & electrice, Lumini & lămpi, Genți, ghiozdane & călătorie, Decor, Mobilier, Baie, Animale de companie, Umerașe & cuiere, Auto, Sport & exterior, Bar & vin, Frumusețe & îngrijire), iar toate cele 621 de produse active au fost verificate pe rând și mutate în categoria potrivită (în vechea „Umerașe” erau 76 de produse, doar 5 umerașe). Alegerea categoriei și sugestia AI propun acum doar aceste 18 (plus ce adaugi tu de acum); lista veche de 140+ categorii salvată în browser nu mai apare.'},
   {n:896,date:'2026-12-28',text:'Asistent AI — facturi de achiziție, cerut direct: „fă AI-ul să înțeleagă să verifice ultimele facturi încărcate de noi și să putem adăuga prin el facturi noi”. (1) Verificare: „avem încărcată factura de 1020,22 euro?”, „avem factura 93825/M/2026?”, „ultimele 3 facturi de la Maxy”, „ce facturi am încărcat azi” — răspunsul vine din facturile salvate (Comenzi stoc), fără AI: suma se compară cu totalul în RON și în EUR, cu și fără transport, iar ajustările din Staff/Raport stoc nu sunt luate drept facturi. Exemplul din captură: ✓ Da — Maxy 93825/M/2026 din 23.12 (5.172,53 RON ≈ 1.020,22 EUR, cu transportul). Fiecare factură găsită are butonul „📄 Vezi factura în Comenzi stoc”. (2) Adăugare: atașezi PDF-ul / poza / Excel-ul facturii (📎 sau tragere) și scrii „adaugă factura”, sau apeși „🧾 E o factură” lângă PDF → se deschide „Importă factură” cu fișierul citit; stocul se schimbă tot doar la „Aplică”, după ce verifici liniile. Dacă un fișier cu același nume e deja încărcat, te avertizează. Buton nou în Asistent: „🧾 Facturi de achiziție”. Verificat de 2 ori: scripts/ai-invoices.test.js (și pe cele 92 de facturi reale, doar citire) + test în browser cu scrierile blocate (fără apel AI la verificare, nicio scriere în stoc, AWB-urile rămân la AWB, zero erori JS).'},
   {n:895,date:'2026-12-23',text:'Comenzi Platforme nu mai „tremură”: cardurile din afara ecranului aveau o înălțime estimată (420/150 px), diferită de cea reală, așa că la fiecare derulare pagina își schimba înălțimea (55 de salturi la 186 de comenzi) și bara și conținutul săreau. Acum, imediat după deschidere, cardurile primesc mărimea reală pe rând, în timpul liber al browserului; tabul se deschide la fel de repede (~30–60 ms), iar la derulare înălțimea nu se mai schimbă. Reparat și un bug de stoc: reîmprospătarea automată de la 20 s putea readuce cantitatea vândută veche peste o scădere tocmai salvată (la aplicarea a 110 linii pe 23.12 s-au „pierdut” 2 bucăți, corectate). Acum, în timpul aplicării sau al oricărei scrieri pe stoc, lista de produse nu mai e înlocuită cu o citire mai veche.'},
@@ -32157,16 +32158,38 @@ function pcomPackedMatchesLine(it,r){
 }
 function pcomPackedRowForLine(it){return PCOM_PACKED.rows.find(r=>pcomPackedPendingFilter(r)&&pcomPackedMatchesLine(it,r))||null;}
 // Nucleul: aceeași secvență ca la Aplică import (stoc, mișcare, Vânzări azi, Jurnal), pornită din rândul din bază.
+// #898: scădere atomică în bază (funcția `stoc_aplica_rand`, SQL dat în chat). true = aplicat acum,
+// false = era deja aplicat/anulat (nu se atinge stocul), null = funcția nu există încă (SQL nerulat) → fluxul vechi.
+let PCOM_RPC_OK=null;
+async function pcomApplyRowRpc(id){
+  if(PCOM_RPC_OK===false)return null;
+  try{const res=await sb('POST','rpc/stoc_aplica_rand',{p_id:id});PCOM_RPC_OK=true;return res===true;}
+  catch(e){if(/PGRST202|Could not find the function|stoc_aplica_rand/i.test(String(e&&e.message||e))){PCOM_RPC_OK=false;return null;}throw e;}
+}
 async function pcomApplyPackedRows(items){
   let ok=0,skipped=0,failed=0;const applyDay=td(),doneIds=new Set();
   for(const {r} of items){
     const p=P.find(x=>String(x.id)===String(r.produs_id));
     if(!p){skipped++;continue;}
     try{
+      const q=Number(r.cantitate)||0;
+      // #898: întâi funcția din bază (aceeași pe care o rulează singur job-ul de 60 min) — marchează rândul,
+      // scade stocul calculat DIN BAZĂ (nu din copia din memorie, care putea suprascrie o numărătoare Staff),
+      // scrie mișcarea + jurnalul, totul într-o tranzacție. Fără funcție (SQL nerulat) → fluxul vechi.
+      const rpc=await pcomApplyRowRpc(r.id);
+      if(rpc===false){skipped++;doneIds.add(r.id);continue;}   // aplicată deja (job-ul / alt tab) — stocul NU se atinge a doua oară
+      if(rpc===true){
+        const ex=pcomRowById(r.id);if(ex)ex.efecteAplicate=true;
+        try{const fr=await dbGet(`produse?id=eq.${p.id}&select=bought,sold`);if(fr&&fr[0]){p.bought=parseQtyVal(fr[0].bought);p.sold=parseQtyVal(fr[0].sold);}}catch(e){}
+        TS[p.id]=(TS[p.id]||0)+q;
+        applyJurnalEntryLocal(applyDay,p,q,false);
+        pcomRecentApplies[r.id]={produsId:p.id,produsNume:p.name,cantitate:q,platforma:r.platforma,comandaId:r.comanda_id,day:applyDay};
+        doneIds.add(r.id);ok++;continue;
+      }
       const marked=await dbPatch(`platforma_comenzi?id=eq.${r.id}&efecte_aplicate=eq.false`,{efecte_aplicate:true});
       if(!marked?.length){skipped++;doneIds.add(r.id);continue;}   // aplicată deja (alt tab / alt click) — stocul NU se atinge a doua oară
-      const q=Number(r.cantitate)||0;
       const ex=pcomRowById(r.id);if(ex)ex.efecteAplicate=true;
+      try{const fr=await dbGet(`produse?id=eq.${p.id}&select=bought,sold`);if(fr&&fr[0]){p.bought=parseQtyVal(fr[0].bought);p.sold=parseQtyVal(fr[0].sold);}}catch(e){}
       p.sold=(p.sold||0)+q;
       await dbPatch(`produse?id=eq.${p.id}`,{sold:stockClampSold(p)});
       await logMove('out',p.name,q,`Vânzare ${pcomPlatLabel(r.platforma)} (comandă ${r.comanda_id||'—'}) — împachetată în Staff, aplicată din bază${r.fara_stoc?' (era marcată fără stoc)':''}`,p.id);
