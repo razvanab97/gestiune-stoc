@@ -145,6 +145,7 @@ button{cursor:pointer}
 .urgent-badge{display:inline-block;padding:3px 12px;border-radius:999px;background:#D92D20;color:#fff;font-size:17px;font-weight:800;letter-spacing:.03em;animation:urgPulse 1.6s ease-in-out infinite}
 @keyframes urgPulse{50%{box-shadow:0 0 0 6px rgba(217,45,32,.18)}}
 .card.urgent{border:3px solid #D92D20;box-shadow:0 0 0 4px rgba(217,45,32,.12)}
+.line-season{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;background:#ECFDF3;border:1px solid #6CE9A6;color:#05603A;font-size:14px;font-weight:700}
 .line-noprod{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;background:#FFFAEB;border:1px solid #FEC84B;color:#93370D;font-size:14px;font-weight:600}
 .urgent-mini{padding:3px 11px;border-radius:999px;border:1px solid #F04438;background:#fff;color:#B42318;font-size:14px;font-weight:700;line-height:1.3;cursor:pointer;white-space:nowrap}
 .urgent-mini.off{border-color:var(--b2);color:var(--t3)}
@@ -852,6 +853,7 @@ let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
 const STAFF_UPDATES=[
+  {n:467,date:'31.12.2026',text:'🎄 Produsele de sezon arhivate în Admin (ex. Crăciun) apar pe card cu eticheta verde „Din arhiva de sezon”, ca să știi că marfa e pusă deoparte. „Stoc ERP” de pe card (și „Stoc disponibil acum” la comenzile blocate) scade deja bucățile din comenzile împachetate, care se scad din ERP abia la o oră după împachetare — ca să nu vezi stoc care nu mai e pe raft.'},
   {n:466,date:'31.12.2026',text:'📦 Numărătoarea de stoc (Verificare stoc / Raport stoc) ține cont acum de comenzile deja împachetate, dar încă nescăzute din stoc: dacă pe raft sunt 3 și o comandă de 1 buc. tocmai a fost împachetată, stocul se pune 3 + 1, iar după scăderea automată ajunge corect la 3. Înainte, bucata se scădea de două ori.'},
   {n:465,date:'28.12.2026',text:'💻 Pe laptop / PC, poza produsului și textul de lângă ea (numele, codurile, cantitatea în comandă și stocul ERP) sunt încă 20% mai mari. Pe ecranele de laptop mai scunde (sub 900 px înălțime, ex. 1280×800) mărirea totală e mai mică, cât încape, iar poza nu mai crește — altfel caseta AWB se strivea și butoanele ieșeau din ecran.'},
   {n:464,date:'28.12.2026',text:'💻 Pe laptop / PC tot Staff-ul e cu 20% mai mare (texte, butoane, poze, cardul comenzii), ca să se citească ușor de la distanță. Pe iPad și pe telefon nu se schimbă nimic.'},
@@ -1504,18 +1506,23 @@ function lineThumbHtml(l){
   return`<div class="line-img-wrap"><div class="line-img-main">${imgHtml}${arrowsHtml}</div>${thumbsHtml}</div>`;
 }
 
+// #467: bucăți din produs în comenzi împachetate (Finalizează), încă nescăzute din ERP — din coada încărcată (COMENZI).
+function staffPendingPackedLocal(pid){return (COMENZI||[]).reduce((t,r)=>t+(String(r.produs_id)===String(pid)&&r.impachetat===true&&r.efecte_aplicate===false&&r.anulata!==true&&r.staff_finalizat_at?(Number(r.cantitate)||0):0),0);}
 function lineInfoHtml(l,showCheck){
   const p=findProdus(l.produs_id);
   const lk=lineKey(l);
   const issueHtml=l.staff_blocked?`<div class="line-issue">⛔ ${esc(ISSUE_LABELS[l.staff_issue_type]||'Problemă raportată')}</div>`:'';
   const resolveHtml=l.staff_blocked?`<button type="button" class="line-check" ${lineBusy[lk]?'disabled':''} onclick="resolveIssue('${lk}')">✓ Problemă rezolvată</button>`:'';
   const checkHtml=showCheck?`<button type="button" class="line-check ${l.impachetat?'on':''}" ${lineBusy[lk]?'disabled':''} onclick="toggleLineCheck('${lk}')">${l.impachetat?'✓ Confirmat':'Confirmă produs'}</button>`:'';
-  const stock=p?Math.max(0,(Number(p.bought)||0)-(Number(p.sold)||0)):null;
+  // #467: stocul afișat scade deja bucățile împachetate (Finalizează), care se scad din ERP abia la 60 de min (Update #898 Admin)
+  const pend=p?staffPendingPackedLocal(p.id):0;
+  const stock=p?Math.max(0,(Number(p.bought)||0)-(Number(p.sold)||0)-pend):null;
   const stockCls=stock===null?'':stock<=0?'zero':stock<Number(l.cantitate)?'low':'';
-  const stockHtml=stock===null?'':`<div class="line-stock-box"><div class="line-qty-lbl">Stoc ERP</div><div class="line-stock ${stockCls}">${stock} BUC.</div></div>`;
+  const stockHtml=stock===null?'':`<div class="line-stock-box"><div class="line-qty-lbl">Stoc ERP</div><div class="line-stock ${stockCls}"${pend?` title="${pend} buc. din comenzi deja împachetate se scad din ERP în cel mult o oră — aici sunt deja scăzute"`:''}>${stock} BUC.</div></div>`;
   return`<div class="line-info">
     <div class="line-nm">${esc(l.produs_nume||l.titlu_extern||'Produs necunoscut')}</div>
     <div class="line-meta">${p&&p.internalCode?'Cod intern '+esc(p.internalCode)+' · ':''}${p&&p.sku?'SKU '+esc(p.sku):''}</div>
+    ${p&&p.archived?'<div class="line-season" title="Produs de sezon arhivat în Admin — marfa e pusă deoparte, în zona de sezon">🎄 Din arhiva de sezon — caută-l în zona de sezon</div>':''}
     ${!p&&l._table==='platforma_comenzi'&&!l.produs_id?'<div class="line-noprod" title="Admin n-a asociat încă un produs din stoc acestei comenzi; denumirea e cea de pe site">🏷 Denumirea de pe site — produs neasociat în Admin</div>':''}
     <div class="line-qty-row">
       <div class="line-qty-box"><div class="line-qty-lbl">Cantitate în comandă</div><div class="line-qty">${l.cantitate} BUC.</div></div>
@@ -2411,7 +2418,7 @@ function waitingListItemHtml(o){
   // direct cu ERP-ul deja încărcat (proaspăt după „↻ Reîncarcă”), ca să nu mai fie nevoie să deschizi
   // fiecare comandă blocată, una câte una, doar ca să afli dacă mai are sens s-o reiei acum.
   const isStockIssue=blockedLine.staff_issue_type==='stoc_zero'||blockedLine.staff_issue_type==='cantitate_insuficienta';
-  const stock=p?Math.max(0,(Number(p.bought)||0)-(Number(p.sold)||0)):null;
+  const stock=p?Math.max(0,(Number(p.bought)||0)-(Number(p.sold)||0)-staffPendingPackedLocal(p.id)):null;   // #467
   const stockReady=isStockIssue&&stock!==null&&stock>=(Number(blockedLine.cantitate)||1);
   const readyBadge=stockReady?`<div class="list-item-ready">✓ Stoc disponibil acum — ${stock} buc.</div>`:'';
   return`<div class="list-item${stockReady?' list-item-ready-row':''}" onclick="curKey='${o.key}';renderMain()">
