@@ -197,7 +197,7 @@ function reviewPlan(s,prods,activeByPid){
 let VIEW='home';
 function setView(v,title){VIEW=v;document.getElementById('hdr-title').textContent=title||'📱 Scanner';document.getElementById('back-btn').style.display=v==='home'?'none':'';}
 function goBack(){
-  if(VIEW==='move'){stopCam();renderHome();return;}
+  if(VIEW==='move'||VIEW==='rcp'){stopCam();renderHome();return;}
   if(VIEW==='scan'){if(SESS&&SESS.order.length&&!confirm('Ieși din inventar? Scanările rămân salvate în telefon și le poți continua mai târziu.'))return;stopCam();renderHome();}
   else if(VIEW==='review'){renderScan();}
   else renderHome();
@@ -210,7 +210,7 @@ function renderHome(){
     <button class="big" onclick="renderZones()"><div class="ic">📦</div><div><b>Inventar</b><span>Scanezi toate etichetele dintr-o zonă; aplicația numără singură</span></div></button>
     <button class="big" onclick="renderMoveZones()"><div class="ic">📍</div><div><b>Mută în altă zonă</b><span>Alegi zona nouă și scanezi câte o etichetă din fiecare produs mutat</span></div></button>
     <button class="big" disabled onclick="toast('Returul de la AWB vine în etapa următoare')"><div class="ic">↩️</div><div><b>Retur</b><span>Pornește de la AWB — în curând</span></div></button>
-    <button class="big" disabled onclick="toast('Recepția vine în etapa următoare')"><div class="ic">🏷️</div><div><b>Recepție</b><span>Scanezi marfa sosită — în curând</span></div></button>
+    <button class="big" onclick="startReceipt()"><div class="ic">🏷️</div><div><b>Recepție</b><span>Marfa sosită: lipești eticheta de pe factură și o scanezi</span></div></button>
     <p class="note" style="text-align:center">Pe telefon: Partajează → „Adaugă pe ecranul principal”, ca să-l ai ca aplicație.</p>
   </div>`;
 }
@@ -260,6 +260,7 @@ async function lookupCode(cod){
 }
 async function handleCode(text){
   if(VIEW==='move')return handleMove(text);
+  if(VIEW==='rcp')return handleReceipt(text);
   if(!SESS||scanBusy)return;
   const pc=parseScanCode(text);
   if(!pc){buzz(false);showLast('bad',`„${String(text).slice(0,40)}” nu e o etichetă AB HOMES`);return;}
@@ -326,6 +327,52 @@ async function handleMove(text){
   }catch(e){buzz(false);showLast('bad','Nu s-a mutat: '+e.message);}
   finally{scanBusy=false;}
 }
+/* ── 🏷️ Recepție (#904): etichetele de pe factură (stare „receptie”) devin „activ” la scanare; arată zona unde se pune ── */
+let RCPS={pending:[],done:[]};
+// Progres pe factură: câte bucăți mai sunt de scanat din fiecare (sursa = „Factură X · furnizor · data”).
+function rcpProgress(pending,done){
+  const by={};(pending||[]).forEach(r=>{const k=r.sursa||'Fără sursă';(by[k]=by[k]||{sursa:k,left:0,done:0}).left++;});
+  (done||[]).forEach(d=>{const k=d.sursa||'Fără sursă';(by[k]=by[k]||{sursa:k,left:0,done:0}).done++;});
+  return Object.values(by).sort((a,b)=>b.left-a.left);
+}
+async function startReceipt(){
+  askName();setView('rcp','🏷️ Recepție');
+  const m=document.getElementById('main');m.innerHTML='<div class="empty">Se încarcă marfa de recepționat…</div>';
+  try{await loadData();RCPS={pending:await sbAll('stoc_coduri?stare=eq.receptie&select=cod,produs_id,sursa'),done:[]};}
+  catch(e){m.innerHTML=`<div class="empty">Eroare: ${esc(e.message)}<br><br><button class="btn" onclick="startReceipt()">Reîncearcă</button></div>`;return;}
+  m.innerHTML=`
+    <div class="cam" id="cam"><video id="scan-video" playsinline muted></video><div class="aim"></div><div class="st" id="cam-st">Se pornește camera…</div></div>
+    <div class="row" style="margin-top:10px"><input class="inp" id="code-inp" placeholder="sau scrie codul: AB123-0001" onkeydown="if(event.key==='Enter')manualAdd()" autocomplete="off" autocapitalize="characters"><button class="btn pri" onclick="manualAdd()">Recepționează</button></div>
+    <div class="last" id="last"></div><div id="rcp-list"></div>
+    <div class="sticky-bot"><button class="btn gr full" onclick="renderHome()">✓ Gata</button></div>`;
+  renderReceiptList();startCam();
+}
+function renderReceiptList(){
+  const el=document.getElementById('rcp-list');if(!el)return;
+  const pr=rcpProgress(RCPS.pending,RCPS.done);
+  el.innerHTML=(pr.length?`<div class="sec">Facturi de recepționat</div>`+pr.map(g=>`<div class="it"><div class="nm">${esc(g.sursa)}<div class="sub">${g.done?`<span class="tag gr">${g.done} scanate acum</span>`:''}${g.left?`mai sunt ${g.left} bucăți`:'<span class="tag gr">complet</span>'}</div></div><div class="q">${g.left}<small>rămase</small></div></div>`).join(''):'<div class="empty">Nu e nicio marfă de recepționat. Etichetele apar aici după „Importă factură” în Admin.</div>')
+   +(RCPS.done.length?`<div class="sec">Scanate acum (${RCPS.done.length})</div>`+RCPS.done.slice(0,30).map(d=>{const p=prodById(d.pid);return`<div class="it"><div class="ph">📦</div><div class="nm">${esc(p?p.name:'Produs #'+d.pid)}<div class="sub">${esc(d.cod)}</div></div><div class="q" style="color:var(--acc)">${esc(d.zona||'—')}<small>zona</small></div></div>`;}).join(''):'');
+}
+async function handleReceipt(text){
+  if(scanBusy)return;
+  const pc=parseScanCode(text);
+  if(!pc){buzz(false);showLast('bad',`„${String(text).slice(0,40)}” nu e o etichetă AB HOMES`);return;}
+  if(RCPS.done.some(d=>d.cod===pc.cod)){showLast('warn',`${pc.cod} — deja scanat`);return;}
+  scanBusy=true;
+  try{
+    const rows=await sb('GET',`stoc_coduri?cod=eq.${encodeURIComponent(pc.cod)}&select=cod,produs_id,stare,zona,sursa`),r=rows&&rows[0];
+    if(!r){buzz(false);showLast('bad',`${pc.cod} nu există în aplicație`);return;}
+    if(r.stare==='anulat'){buzz(false);showLast('bad',`${pc.cod} e ANULATĂ (marcată „nu a sosit”) — anunță Adminul`);return;}
+    const p=prodById(r.produs_id),z=zoneOfProduct(p)||r.zona||'';
+    if(r.stare!=='receptie'){buzz(true);showLast('warn',`${p?p.name:pc.cod} — e deja în stoc (recepționat sau inventariat)`);return;}
+    const upd=await sb('PATCH',`stoc_coduri?cod=eq.${encodeURIComponent(pc.cod)}&stare=eq.receptie`,{stare:'activ',scanat_at:new Date().toISOString(),zona:z||null});
+    if(!upd||!upd.length){showLast('warn',`${pc.cod} — recepționat deja de pe alt telefon`);return;}
+    RCPS.pending=RCPS.pending.filter(x=>x.cod!==pc.cod);RCPS.done.unshift({cod:pc.cod,pid:Number(r.produs_id),zona:z,sursa:r.sursa});
+    buzz(true);showLast('ok',`✓ ${p?p.name:'Produs #'+r.produs_id} → pune-l în ZONA ${z||'?'}${z?' · '+zoneName(z):''}`);renderReceiptList();
+    sb('POST','stoc_scanari',{sesiune:'receptie-'+new Date().toISOString().slice(0,10),tip:'receptie',cod:pc.cod,produs_id:r.produs_id,zona:z||null,operator:opName||null}).catch(()=>{});
+  }catch(e){buzz(false);showLast('bad','Eroare: '+e.message);}
+  finally{scanBusy=false;}
+}
 function manualAdd(){const i=document.getElementById('code-inp');const v=i.value;i.value='';if(v.trim())handleCode(v);}
 
 /* ── Cameră (ZXing, ca în Staff — merge și pe iPhone/iPad, unde BarcodeDetector lipsește) ── */
@@ -339,7 +386,7 @@ async function startCam(){
   if(!navigator.mediaDevices?.getUserMedia){if(st)st.textContent='Camera nu e disponibilă — scrie codurile de mână';return;}
   try{
     await ensureZXing();
-    if(VIEW!=='scan'&&VIEW!=='move')return;
+    if(VIEW!=='scan'&&VIEW!=='move'&&VIEW!=='rcp')return;
     const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.QR_CODE]);
     zx=new ZXing.BrowserMultiFormatReader(hints,250);
     await zx.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},'scan-video',res=>{
@@ -402,7 +449,7 @@ async function applyReview(){
 }
 function discardSession(){if(!confirm('Renunți la acest inventar? Scanările se șterg din telefon (stocul nu se schimbă).'))return;SESS=null;saveSess();renderHome();}
 
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if(VIEW==='scan'||VIEW==='move')startCam();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if(VIEW==='scan'||VIEW==='move'||VIEW==='rcp')startCam();});
 renderName();renderHome();if(!opName)askName();
 </script>
 </body>

@@ -64,7 +64,7 @@ t('Admin: zona în PROD_COLS/dbToP, nu în pToDb; pagina în meniu; Staff are bu
   assert.ok(/const PROD_COLS='[^']*,zona'/.test(idx));assert.ok(fn(idx,'dbToP').includes("zona:r.zona||''"));assert.ok(!/zona/.test(fn(idx,'pToDb')));
   assert.ok(idx.includes(`goPage('zone',this)`)&&idx.includes('id="page-zone"'));
   assert.ok(stf.includes('onclick="openScannerQR()"')&&stf.includes('async function openScannerQR('));
-  assert.ok(/inventar\)\/i;/.test(idx.match(/const AI_INV_MANUAL_SRC=[^\n]*/)[0]));
+  const rx=eval(idx.match(/const AI_INV_MANUAL_SRC=(\/[^\n]*\/i);/)[1]);assert.ok(rx.test('inventar initial zona a')&&rx.test('receptie: nu au sosit')&&!rx.test('import stoc'));
 });
 t('#903/#469: STOC_ZONES identic și în staff.html; Staff citește categoria+zona și arată zona pe card',()=>{
   assert.strictEqual(block(stf,'const STOC_ZONES=['),zI);
@@ -78,5 +78,28 @@ t('#903 mutare: tot produsul în zona nouă; deja acolo → nimic',()=>{
   assert.strictEqual(movePlan({produs_id:7,zona:'A'},{id:7,zona:'A'},'A'),null);
   assert.deepStrictEqual(movePlan({produs_id:7,zona:'C'},{id:7,zona:'A'},'A'),{pid:7,from:'A',to:'A'},'eticheta rămasă în zona veche se aliniază');
   assert.strictEqual(movePlan(null,{},'A'),null);assert.strictEqual(movePlan({produs_id:1},{},''),null);
+});
+eval('const RCP_OVERDUE_MS=48*3600000;'+fn(idx,'rcpGroups')+fn(idx,'rcpSursaLabel'));
+t('#904 recepție: grupare pe factură, produse, 48 h',()=>{
+  const now=Date.parse('2027-01-05T12:00:00Z');
+  const rows=[{cod:'AB1-0003',produs_id:1,sursa:'F7',creat_at:'2027-01-02T10:00:00Z'},{cod:'AB1-0004',produs_id:1,sursa:'F7',creat_at:'2027-01-02T10:00:00Z'},{cod:'AB2-0001',produs_id:2,sursa:'F7',creat_at:'2027-01-02T10:00:00Z'},{cod:'AB3-0001',produs_id:3,sursa:'F8',creat_at:'2027-01-05T08:00:00Z'}];
+  const g=rcpGroups(rows,now);
+  assert.deepStrictEqual(g.map(x=>[x.sursa,x.n,x.overdue,x.items.length]),[['F7',3,true,2],['F8',1,false,1]]);
+  assert.deepStrictEqual(g[0].items.find(i=>i.pid===1).codes,['AB1-0003','AB1-0004']);
+  assert.deepStrictEqual(rcpGroups([],now),[]);
+  assert.strictEqual(rcpSursaLabel('123','Verk',new Date('2027-01-02T10:00:00Z')),'Factură 123 · Verk · 02.01.2027');
+  assert.ok(rcpSursaLabel('','',new Date()).startsWith('Factură fără număr · '));
+});
+eval(fn(scn,'rcpProgress'));
+t('#904 Scanner: progres pe factură',()=>{
+  const pr=rcpProgress([{sursa:'F7'},{sursa:'F7'},{sursa:'F8'}],[{sursa:'F7'},{sursa:'F9'}]);
+  assert.deepStrictEqual(pr.map(x=>[x.sursa,x.left,x.done]),[['F7',2,1],['F8',1,0],['F9',0,1]]);
+});
+t('#904 legături: applyInvoice → etichete recepție; Scanner are Recepție activă; zone numără și receptie',()=>{
+  assert.ok(fn(idx,'applyInvoice').includes('invMakeReceiptLabels(orderDetails,rcpNr,rcpSupplier)'));
+  assert.ok(fn(idx,'invMakeReceiptLabels').includes("p_stare:'receptie'"));
+  assert.ok(fn(idx,'znLoadCodes').includes('stare=in.(activ,receptie)'));
+  assert.ok(scn.includes('onclick="startReceipt()"')&&!/disabled onclick="toast\('Recepția/.test(scn));
+  assert.ok(fn(scn,'handleReceipt').includes('&stare=eq.receptie'));
 });
 console.log(`\n${ok} verificări OK`);
