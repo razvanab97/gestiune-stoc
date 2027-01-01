@@ -115,6 +115,21 @@ const STOC_ZONES=[
   {z:'R',name:'Recepție',cats:[]},
   {z:'S',name:'Sezon',cats:['Crăciun']}
 ];
+/* CICLU-START — ciclul lunar de inventar pe zone (Update #906). COPIE identică în index.html, staff.html, scanner.html (testul le compară).
+   Fiecare zonă A–G se numără o dată la 28 de zile, câte UNA pe zi: zona zilei = cea mai veche (sau nenumărată niciodată) dintre cele scadente.
+   Starea: setari_app.stoc_ciclu = {"A":{"at":ISO,"by":"nume","n":produse,"diff":produse cu diferență},…}. */
+const CYCLE_ZONES=['A','B','C','D','E','F','G'],CYCLE_DUE_DAYS=28,CYCLE_KEY='stoc_ciclu';
+function cycleDayKey(d){return new Date(d).toLocaleDateString('sv-SE',{timeZone:'Europe/Bucharest'});}
+function cycleParse(v){let o={};try{o=(typeof v==='string'?JSON.parse(v):v)||{};}catch(e){}return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}
+function cycleZoneOfDay(state,now){
+  now=now||Date.now();const st=state||{},today=cycleDayKey(now);
+  const doneToday=CYCLE_ZONES.find(z=>st[z]&&st[z].at&&cycleDayKey(st[z].at)===today);
+  if(doneToday)return{zone:doneToday,done:true};
+  const due=CYCLE_ZONES.map(z=>({z,at:st[z]&&st[z].at?Date.parse(st[z].at)||0:0})).filter(x=>!x.at||now-x.at>=CYCLE_DUE_DAYS*86400000).sort((a,b)=>a.at-b.at||a.z.localeCompare(b.z));
+  return{zone:due.length?due[0].z:null,done:false};
+}
+function cycleNextDue(entry){return entry&&entry.at?new Date(Date.parse(entry.at)+CYCLE_DUE_DAYS*86400000):null;}
+/* CICLU-END */
 function zoneOfCategory(cat){const z=STOC_ZONES.find(x=>x.cats.includes(cat||''));return z?z.z:'';}
 function zoneOfProduct(p){return(p&&p.zona)||zoneOfCategory(p&&p.category);}
 function zoneName(z){const x=STOC_ZONES.find(y=>y.z===z);return x?x.name:'';}
@@ -202,10 +217,21 @@ function goBack(){
   else if(VIEW==='review'){renderScan();}
   else renderHome();
 }
+let CYCLE={};
+async function loadCycle(){try{const r=await sb('GET',`setari_app?key=eq.${CYCLE_KEY}&select=value`);CYCLE=cycleParse(r&&r[0]&&r[0].value);}catch(e){}}
+function renderCycleCard(){
+  const el=document.getElementById('cycle-card');if(!el)return;const d=cycleZoneOfDay(CYCLE);
+  el.innerHTML=!d.zone?'':d.done?`<div class="last on ok" style="margin:0">✓ Azi s-a numărat zona ${esc(d.zone)} · ${esc(zoneName(d.zone))}</div>`:`<button class="big" style="border-color:var(--acc);background:var(--acc-light)" onclick="startSession('${d.zone}')"><div class="ic" style="background:#fff;font-weight:800;color:var(--acc)">${esc(d.zone)}</div><div><b>📅 Azi: inventar zona ${esc(d.zone)}</b><span>${esc(zoneName(d.zone))}${CYCLE[d.zone]&&CYCLE[d.zone].at?' · ultima dată '+new Date(CYCLE[d.zone].at).toLocaleDateString('ro-RO'):' · nenumărată până acum'}</span></div></button>`;
+}
+async function saveCycleDone(zona,n,diff){
+  if(!CYCLE_ZONES.includes(zona))return;
+  try{await loadCycle();const next={...CYCLE,[zona]:{at:new Date().toISOString(),by:opName||'',n,diff}};const value=JSON.stringify(next);
+    const upd=await sb('PATCH',`setari_app?key=eq.${CYCLE_KEY}`,{value});if(!upd||!upd.length)await sb('POST','setari_app',{key:CYCLE_KEY,value});CYCLE=next;}catch(e){console.warn('ciclu:',e);}
+}
 function renderHome(){
   stopCam();setView('home');
   const s=loadSess();
-  document.getElementById('main').innerHTML=`<div class="home">
+  document.getElementById('main').innerHTML=`<div class="home"><div id="cycle-card"></div>
     ${s?`<button class="big" onclick="resumeSession()"><div class="ic">⏯</div><div><b>Continuă inventarul zonei ${esc(s.zona)}</b><span>${Object.keys(s.codes).length} bucăți scanate până acum</span></div></button>`:''}
     <button class="big" onclick="renderZones()"><div class="ic">📦</div><div><b>Inventar</b><span>Scanezi toate etichetele dintr-o zonă; aplicația numără singură</span></div></button>
     <button class="big" onclick="renderMoveZones()"><div class="ic">📍</div><div><b>Mută în altă zonă</b><span>Alegi zona nouă și scanezi câte o etichetă din fiecare produs mutat</span></div></button>
@@ -213,6 +239,7 @@ function renderHome(){
     <button class="big" onclick="startReceipt()"><div class="ic">🏷️</div><div><b>Recepție</b><span>Marfa sosită: lipești eticheta de pe factură și o scanezi</span></div></button>
     <p class="note" style="text-align:center">Pe telefon: Partajează → „Adaugă pe ecranul principal”, ca să-l ai ca aplicație.</p>
   </div>`;
+  renderCycleCard();loadCycle().then(renderCycleCard);
 }
 async function renderZones(){
   setView('zones','📦 Alege zona');
@@ -517,6 +544,7 @@ async function applyReview(){
   }
   applyBusy=false;
   if(errs.length){alert(`Salvate ${ok}, eșuate ${errs.length}:\n`+errs.slice(0,6).join('\n')+(/stoc_inventar_aplica/.test(errs[0])?'\n\nRulează SQL-ul pentru zone și coduri în Supabase.':''));PLAN=PLAN.filter(x=>!x.checked||failed.has(x.pid));renderReviewList();return;}   // rămân doar cele nesalvate
+  await saveCycleDone(SESS.zona,ok,moved);   // #906: ciclul lunar
   toast(`✓ Inventar salvat: ${ok} produse, ${moved} cu stoc corectat`);
   SESS=null;saveSess();dataAt=0;renderHome();
 }

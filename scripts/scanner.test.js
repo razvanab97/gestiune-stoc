@@ -116,4 +116,52 @@ t('#905 legături: Retur activ, coduri de bare doar la Retur, rpc stoc_retur_ran
   assert.ok(fn(scn,'applyReturn').includes("rpc/stoc_retur_rand"));
   assert.ok(fn(scn,'handleReturnAwb').includes('parseScanCode(text)'),'eticheta produsului e refuzată la retur');
 });
+const cyc=src=>{const i=src.indexOf('/* CICLU-START'),j=src.indexOf('/* CICLU-END */');assert.ok(i>=0&&j>i,'bloc CICLU lipsă');return src.slice(i,j);};
+t('#906 blocul CICLU identic în index.html, staff.html, scanner.html',()=>{assert.strictEqual(cyc(idx),cyc(scn));assert.strictEqual(cyc(stf),cyc(scn));});
+eval(cyc(scn).replace(/^const /m,'var '));
+t('#906 zona zilei: nenumărate întâi (A→G), apoi cea mai veche scadentă, una pe zi; toate la zi → nimic',()=>{
+  const now=Date.parse('2027-01-10T09:00:00Z'),d=n=>new Date(now-n*86400000).toISOString();
+  assert.deepStrictEqual(cycleZoneOfDay({},now),{zone:'A',done:false});
+  assert.deepStrictEqual(cycleZoneOfDay({A:{at:d(3)}},now),{zone:'B',done:false});
+  const all={A:{at:d(40)},B:{at:d(29)},C:{at:d(10)},D:{at:d(5)},E:{at:d(6)},F:{at:d(7)},G:{at:d(8)}};
+  assert.deepStrictEqual(cycleZoneOfDay(all,now),{zone:'A',done:false},'cea mai veche scadentă');
+  assert.deepStrictEqual(cycleZoneOfDay({...all,C:{at:new Date(now-3600000).toISOString()}},now),{zone:'C',done:true},'azi deja numărată (chiar nescadentă) → gata, nu încă una');
+  const fresh=Object.fromEntries(CYCLE_ZONES.map(z=>[z,{at:d(2)}]));
+  assert.deepStrictEqual(cycleZoneOfDay(fresh,now),{zone:null,done:false});
+  assert.deepStrictEqual(cycleParse('{"A":{"at":"x"}}'),{A:{at:'x'}});assert.deepStrictEqual(cycleParse('[1]'),{});assert.deepStrictEqual(cycleParse('nu-i json'),{});
+  assert.strictEqual(cycleNextDue(null),null);assert.strictEqual(cycleNextDue({at:'2027-01-01T00:00:00Z'}).toISOString(),'2027-01-29T00:00:00.000Z');
+  assert.strictEqual(cycleDayKey('2027-01-09T23:30:00Z'),'2027-01-10','ziua după ora României');
+});
+t('#906 legături: Scanner marchează zona după inventar; Staff banner; Admin ciclu + sănătate',()=>{
+  assert.ok(fn(scn,'applyReview').includes('saveCycleDone(SESS.zona'));
+  assert.ok(fn(scn,'renderHome').includes('renderCycleCard()'));
+  assert.ok(stf.includes('id="cycle-banner"')&&fn(stf,'load').includes('loadCycleBanner'));
+  assert.ok(fn(idx,'znSaveCounts').includes('cycSaveDone(ZN.zone,ok,moved'));
+  const r=fn(idx,'renderZonePage');assert.ok(r.includes('cycHtml()')&&r.includes('hlHtml()'));
+  assert.ok(fn(idx,'hlLoad').includes('source.ilike.inventar*'));
+});
+const stripDiacritics=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+eval(block(idx,'const HL_SOURCES=[')+';'+fn(idx,'hlIsCorrection')+fn(idx,'hlRowsFrom')+fn(idx,'hlTokens')+fn(idx,'hlSimilar')+fn(idx,'hlMixups')+fn(idx,'hlSummary'));
+t('#906 sănătatea stocului: corecturi cu semn, cauze implicite, încurcate, rezumat',()=>{
+  const cs=[
+    {id:1,source:'Verificare stoc Staff',created_at:'2026-12-29T09:43:00Z',total_qty:12,total_value:120,details:[{qty:-12,name:'Mousepad Harta 88x30 | M',productId:119}]},
+    {id:2,source:'Inventar zona B (Scanner)',created_at:'2026-12-30T10:00:00Z',total_qty:12,total_value:100,details:[{qty:12,name:'Mousepad Harta 90x40 | L',productId:120}]},
+    {id:3,source:'Retur deteriorat',created_at:'2026-12-20T10:00:00Z',total_qty:1,total_value:30,details:[{qty:1,name:'Cana',productId:5}]},
+    {id:4,source:'Recepție: nu au sosit',created_at:'2026-12-21T10:00:00Z',total_qty:2,total_value:20,details:[{qty:-2,name:'Lampa LED',productId:6,cauza:'alt'}]},
+    {id:5,source:'Factura 77',created_at:'2026-12-21T10:00:00Z',details:[{qty:5,productId:6}]},
+    {id:6,source:'inventar inițial',created_at:'2026-12-22T10:00:00Z',total_qty:0,total_value:0,details:[{qty:0,productId:7}]},
+    {id:7,source:'Verificare stoc Staff',created_at:'2026-12-10T10:00:00Z',total_qty:1,total_value:10,details:[{qty:-1,name:'Cana',productId:5}]}];
+  const L=hlRowsFrom(cs);
+  assert.deepStrictEqual(L.map(c=>c.id),[2,1,4,3,7],'fără factură, fără qty 0, cele mai noi sus');
+  assert.strictEqual(L.find(c=>c.id===3).q,-1);assert.strictEqual(L.find(c=>c.id===3).cauza,'deteriorat');
+  assert.strictEqual(L.find(c=>c.id===4).cauza,'alt','cauza aleasă de om bate cauza implicită');
+  assert.strictEqual(L.find(c=>c.id===1).value,120);
+  const mx=hlMixups(L);assert.strictEqual(mx.get('1:0').id,2);assert.strictEqual(mx.get('2:0').id,1);assert.ok(!mx.has('3:0')&&!mx.has('7:0'));
+  assert.ok(!hlSimilar('Mousepad mare','Cana Mousepad'),'primul cuvânt = tipul produsului');
+  const s=hlSummary(L,[{id:119,category:'Birou & PC'},{id:120,category:'Birou & PC'},{id:5,category:'Casă & bucătărie'}]);
+  assert.strictEqual(s.minus,16);assert.strictEqual(s.plus,12);
+  assert.deepStrictEqual(s.zone.B,{minus:12,plus:12,n:2});assert.strictEqual(s.zone['?'].minus,2);
+  assert.deepStrictEqual(s.repeat.map(x=>[x.pid,x.n,x.net]),[[5,2,-2]]);
+  assert.strictEqual(s.cause.deteriorat,1);assert.strictEqual(s.cause.necunoscut,25);
+});
 console.log(`\n${ok} verificări OK`);
