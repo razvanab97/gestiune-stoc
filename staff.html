@@ -146,6 +146,7 @@ button{cursor:pointer}
 .urgent-badge{display:inline-block;padding:3px 12px;border-radius:999px;background:#D92D20;color:#fff;font-size:17px;font-weight:800;letter-spacing:.03em;animation:urgPulse 1.6s ease-in-out infinite}
 @keyframes urgPulse{50%{box-shadow:0 0 0 6px rgba(217,45,32,.18)}}
 .card.urgent{border:3px solid #D92D20;box-shadow:0 0 0 4px rgba(217,45,32,.12)}
+.line-zone{display:inline-block;margin:4px 6px 0 0;padding:2px 10px;border-radius:999px;background:#F3F0FF;border:1px solid #C9BCFB;color:#5B3FE0;font-size:15px;font-weight:800}
 .line-season{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;background:#ECFDF3;border:1px solid #6CE9A6;color:#05603A;font-size:14px;font-weight:700}
 .line-noprod{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:999px;background:#FFFAEB;border:1px solid #FEC84B;color:#93370D;font-size:14px;font-weight:600}
 .urgent-mini{padding:3px 11px;border-radius:999px;border:1px solid #F04438;background:#fff;color:#B42318;font-size:14px;font-weight:700;line-height:1.3;cursor:pointer;white-space:nowrap}
@@ -851,6 +852,7 @@ let pollTimer=null,refreshInFlight=false,refreshQueued=false;
 // expusă, la fel ca restul aplicației, documentat intenționat). Consecvent cu filozofia "fără PIN"
 // originală a paginii Staff — nu adăugăm autentificare reală, doar atribuire pentru prezență/audit.
 const STAFF_NAME_KEY='sm6_staff_name';
+const STAFF_PROD_URL='produse?select=id,name,sku,ean,internal_code,img,images,img_extra,bought,sold,price_buy_ttc,archived,category,zona&order=id.asc';   // #469: + categoria și zona
 let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
@@ -864,6 +866,7 @@ async function openScannerQR(){
   catch(e){const b=document.getElementById('scanner-qr-img');if(b)b.textContent='QR indisponibil — deschide linkul de mai jos pe telefon';}
 }
 const STAFF_UPDATES=[
+  {n:469,date:'01.01.2027',text:'📍 Pe fiecare produs din comandă apare acum zona din depozit unde stă (ex. „📍 Zona A · Jucării”), ca să știi direct unde să cauți. Zona vine din Admin (Zone & etichete) sau din categoria produsului; se schimbă și când muți produsul cu Scannerul.'},
   {n:468,date:'01.01.2027',text:'📱 Buton nou „Scanner” sus, lângă Reîncarcă: arată codul QR al aplicației de telefon pentru inventar. Scanezi codul cu telefonul, se deschide Scannerul (îl poți pune pe ecranul principal, ca aplicație). Cu el se face inventarul pe zone: scanezi etichetele QR de pe produse, aplicația numără singură bucățile și arată diferențele față de stoc.'},
   {n:467,date:'31.12.2026',text:'🎄 Produsele de sezon arhivate în Admin (ex. Crăciun) apar pe card cu eticheta verde „Din arhiva de sezon”, ca să știi că marfa e pusă deoparte. „Stoc ERP” de pe card (și „Stoc disponibil acum” la comenzile blocate) scade deja bucățile din comenzile împachetate, care se scad din ERP abia la o oră după împachetare — ca să nu vezi stoc care nu mai e pe raft.'},
   {n:466,date:'31.12.2026',text:'📦 Numărătoarea de stoc (Verificare stoc / Raport stoc) ține cont acum de comenzile deja împachetate, dar încă nescăzute din stoc: dacă pe raft sunt 3 și o comandă de 1 buc. tocmai a fost împachetată, stocul se pune 3 + 1, iar după scăderea automată ajunge corect la 3. Înainte, bucata se scădea de două ori.'},
@@ -1534,6 +1537,7 @@ function lineInfoHtml(l,showCheck){
   return`<div class="line-info">
     <div class="line-nm">${esc(l.produs_nume||l.titlu_extern||'Produs necunoscut')}</div>
     <div class="line-meta">${p&&p.internalCode?'Cod intern '+esc(p.internalCode)+' · ':''}${p&&p.sku?'SKU '+esc(p.sku):''}</div>
+    ${p&&!p.archived&&zoneOfProduct(p)?`<div class="line-zone" title="Zona din depozit unde stă produsul">📍 Zona ${esc(zoneOfProduct(p))} · ${esc(zoneLabel(zoneOfProduct(p)))}</div>`:''}
     ${p&&p.archived?'<div class="line-season" title="Produs de sezon arhivat în Admin — marfa e pusă deoparte, în zona de sezon">🎄 Din arhiva de sezon — caută-l în zona de sezon</div>':''}
     ${!p&&l._table==='platforma_comenzi'&&!l.produs_id?'<div class="line-noprod" title="Admin n-a asociat încă un produs din stoc acestei comenzi; denumirea e cea de pe site">🏷 Denumirea de pe site — produs neasociat în Admin</div>':''}
     <div class="line-qty-row">
@@ -3174,7 +3178,7 @@ async function refreshStaffNow(){
   try{
     // Reîncarcă și produsele, nu doar comenzile: o asociere sau un produs adăugat recent în ERP devine
     // disponibil pe Staff imediat, fără refresh de browser și fără cache local intermediar.
-    const prodRows=await sb('GET','produse?select=id,name,sku,ean,internal_code,img,images,img_extra,bought,sold,price_buy_ttc,archived&order=id.asc');
+    const prodRows=await sb('GET',STAFF_PROD_URL);
     PRODUSE=prodRows.map(p=>({...p,internalCode:p.internal_code}));
     // Alt telefon/tabletă poate fi cel care a bifat un curier ca „a venit" — reîncărcăm și asta, nu
     // doar comenzile, ca evidența să rămână la fel pe orice dispozitiv.
@@ -3385,11 +3389,26 @@ window.visualViewport?.addEventListener('scroll',()=>{syncStaffViewport();pinSta
 window.addEventListener('orientationchange',()=>setTimeout(syncStaffViewport,150));
 if(STAFF_IS_LAPTOP)window.addEventListener('resize',syncStaffViewport);
 
+// #469: zona produsului în depozit (produse.zona, altfel zona categoriei) — aceeași listă ca în index.html/scanner.html.
+const STOC_ZONES=[
+  {z:'A',name:'Jucării',cats:['Jucării & jocuri']},
+  {z:'B',name:'Birou & unelte',cats:['Birou & PC','Unelte & electrice']},
+  {z:'C',name:'Casă, baie, bar',cats:['Casă & bucătărie','Baie','Bar & vin']},
+  {z:'D',name:'Textile, umerașe, genți',cats:['Textile casă','Umerașe & cuiere','Genți, ghiozdane & călătorie']},
+  {z:'E',name:'Organizare & mobilier',cats:['Organizare & depozitare','Mobilier']},
+  {z:'F',name:'Auto, animale, sport',cats:['Auto','Animale de companie','Sport & exterior']},
+  {z:'G',name:'Lumini, decor, frumusețe',cats:['Lumini & lămpi','Decor','Frumusețe & îngrijire']},
+  {z:'R',name:'Recepție',cats:[]},
+  {z:'S',name:'Sezon',cats:['Crăciun']}
+];
+function zoneOfCategory(cat){const z=STOC_ZONES.find(x=>x.cats.includes(cat||''));return z?z.z:'';}
+function zoneOfProduct(p){return(p&&p.zona)||zoneOfCategory(p&&p.category);}
+function zoneLabel(z){const x=STOC_ZONES.find(y=>y.z===z);return x?x.name:'';}
 async function load(){
   renderStaffNameBadge();
   try{
     const [prodRows,comRows,prepackRows,msgRows,furnizorRows]=await Promise.all([
-      sb('GET','produse?select=id,name,sku,ean,internal_code,img,images,img_extra,bought,sold,price_buy_ttc,archived&order=id.asc'),
+      sb('GET',STAFF_PROD_URL),
       sbComenzi(staffComenziUrl()),
       sb('GET','pre_impachetate?select=*&folosit_la=is.null&order=created_at.asc').catch(e=>{console.warn('pre_impachetate indisponibil:',e);return[];}),
       sb('GET','staff_mesaje?select=*&rezolvat=is.false&order=created_at.asc').catch(e=>{console.warn('staff_mesaje indisponibil:',e);return[];}),

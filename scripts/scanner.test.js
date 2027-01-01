@@ -66,4 +66,17 @@ t('Admin: zona în PROD_COLS/dbToP, nu în pToDb; pagina în meniu; Staff are bu
   assert.ok(stf.includes('onclick="openScannerQR()"')&&stf.includes('async function openScannerQR('));
   assert.ok(/inventar\)\/i;/.test(idx.match(/const AI_INV_MANUAL_SRC=[^\n]*/)[0]));
 });
+t('#903/#469: STOC_ZONES identic și în staff.html; Staff citește categoria+zona și arată zona pe card',()=>{
+  assert.strictEqual(block(stf,'const STOC_ZONES=['),zI);
+  assert.ok(/STAFF_PROD_URL='produse\?select=[^']*,category,zona&/.test(stf));
+  assert.ok(!stf.includes("price_buy_ttc,archived&order=id.asc'"),'toate încărcările folosesc STAFF_PROD_URL');
+  const li=fn(stf,'lineInfoHtml');assert.ok(li.includes('line-zone')&&li.includes('zoneOfProduct(p)'));
+});
+eval(fn(scn,'movePlan'));
+t('#903 mutare: tot produsul în zona nouă; deja acolo → nimic',()=>{
+  assert.deepStrictEqual(movePlan({produs_id:7,zona:'C'},{id:7,category:'Baie'},'A'),{pid:7,from:'C',to:'A'});
+  assert.strictEqual(movePlan({produs_id:7,zona:'A'},{id:7,zona:'A'},'A'),null);
+  assert.deepStrictEqual(movePlan({produs_id:7,zona:'C'},{id:7,zona:'A'},'A'),{pid:7,from:'A',to:'A'},'eticheta rămasă în zona veche se aliniază');
+  assert.strictEqual(movePlan(null,{},'A'),null);assert.strictEqual(movePlan({produs_id:1},{},''),null);
+});
 console.log(`\n${ok} verificări OK`);

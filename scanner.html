@@ -197,6 +197,7 @@ function reviewPlan(s,prods,activeByPid){
 let VIEW='home';
 function setView(v,title){VIEW=v;document.getElementById('hdr-title').textContent=title||'📱 Scanner';document.getElementById('back-btn').style.display=v==='home'?'none':'';}
 function goBack(){
+  if(VIEW==='move'){stopCam();renderHome();return;}
   if(VIEW==='scan'){if(SESS&&SESS.order.length&&!confirm('Ieși din inventar? Scanările rămân salvate în telefon și le poți continua mai târziu.'))return;stopCam();renderHome();}
   else if(VIEW==='review'){renderScan();}
   else renderHome();
@@ -207,6 +208,7 @@ function renderHome(){
   document.getElementById('main').innerHTML=`<div class="home">
     ${s?`<button class="big" onclick="resumeSession()"><div class="ic">⏯</div><div><b>Continuă inventarul zonei ${esc(s.zona)}</b><span>${Object.keys(s.codes).length} bucăți scanate până acum</span></div></button>`:''}
     <button class="big" onclick="renderZones()"><div class="ic">📦</div><div><b>Inventar</b><span>Scanezi toate etichetele dintr-o zonă; aplicația numără singură</span></div></button>
+    <button class="big" onclick="renderMoveZones()"><div class="ic">📍</div><div><b>Mută în altă zonă</b><span>Alegi zona nouă și scanezi câte o etichetă din fiecare produs mutat</span></div></button>
     <button class="big" disabled onclick="toast('Returul de la AWB vine în etapa următoare')"><div class="ic">↩️</div><div><b>Retur</b><span>Pornește de la AWB — în curând</span></div></button>
     <button class="big" disabled onclick="toast('Recepția vine în etapa următoare')"><div class="ic">🏷️</div><div><b>Recepție</b><span>Scanezi marfa sosită — în curând</span></div></button>
     <p class="note" style="text-align:center">Pe telefon: Partajează → „Adaugă pe ecranul principal”, ca să-l ai ca aplicație.</p>
@@ -257,6 +259,7 @@ async function lookupCode(cod){
   const r=rows&&rows[0]||null;if(r)CODE_CACHE[cod]=r;return r;
 }
 async function handleCode(text){
+  if(VIEW==='move')return handleMove(text);
   if(!SESS||scanBusy)return;
   const pc=parseScanCode(text);
   if(!pc){buzz(false);showLast('bad',`„${String(text).slice(0,40)}” nu e o etichetă AB HOMES`);return;}
@@ -274,6 +277,55 @@ async function handleCode(text){
   }catch(e){buzz(false);showLast('bad','Eroare: '+e.message);}
   finally{scanBusy=false;}
 }
+/* ── 📍 Mută în altă zonă (#903): o etichetă scanată mută TOT produsul (toate codurile lui) în zona aleasă ── */
+let MOVE={zona:'',done:[]};
+// Ce trebuie scris la mutare: produsul întreg în zona nouă; null dacă e deja acolo.
+function movePlan(rec,prod,target){
+  if(!rec||!target)return null;
+  const cur=zoneOfProduct(prod)||'';
+  if(cur===target&&(rec.zona||target)===target)return null;
+  return{pid:Number(rec.produs_id),from:cur,to:target};
+}
+async function renderMoveZones(){
+  askName();setView('movez','📍 Unde muți?');
+  const m=document.getElementById('main');m.innerHTML='<div class="empty">Se încarcă produsele…</div>';
+  try{await loadData();}catch(e){m.innerHTML=`<div class="empty">Eroare: ${esc(e.message)}</div>`;return;}
+  m.innerHTML=`<p class="note" style="margin-top:0">Alege zona NOUĂ, apoi scanează câte o etichetă din fiecare produs pe care l-ai mutat acolo. Se mută tot produsul (toate bucățile lui).</p><div class="zones">${STOC_ZONES.map(z=>`<button class="zone" onclick="startMove('${z.z}')"><div class="l">${z.z}</div><div class="n">${esc(z.name)}</div></button>`).join('')}</div>`;
+}
+function startMove(z){
+  MOVE={zona:z,done:[]};setView('move',`📍 Mut în zona ${z} · ${zoneName(z)}`);
+  document.getElementById('main').innerHTML=`
+    <div class="cam" id="cam"><video id="scan-video" playsinline muted></video><div class="aim"></div><div class="st" id="cam-st">Se pornește camera…</div></div>
+    <div class="row" style="margin-top:10px"><input class="inp" id="code-inp" placeholder="sau scrie codul: AB123-0001" onkeydown="if(event.key==='Enter')manualAdd()" autocomplete="off" autocapitalize="characters"><button class="btn pri" onclick="manualAdd()">Mută</button></div>
+    <div class="last" id="last"></div><div id="move-list"></div>
+    <div class="sticky-bot"><button class="btn gr full" onclick="renderHome()">✓ Gata</button></div>`;
+  renderMoveList();startCam();
+}
+function renderMoveList(){
+  const el=document.getElementById('move-list');if(!el)return;
+  el.innerHTML=MOVE.done.length?`<div class="sec">Mutate în zona ${esc(MOVE.zona)} (${MOVE.done.length})</div>`+MOVE.done.map(x=>{const p=prodById(x.pid);return`<div class="it"><div class="ph">📦</div><div class="nm">${esc(p?p.name:'Produs #'+x.pid)}<div class="sub">${x.from?`din zona ${esc(x.from)} → `:''}zona ${esc(x.to)}</div></div></div>`;}).join(''):'<div class="empty">Scanează o etichetă de pe primul produs mutat.</div>';
+}
+async function handleMove(text){
+  if(scanBusy)return;
+  const pc=parseScanCode(text);
+  if(!pc){buzz(false);showLast('bad',`„${String(text).slice(0,40)}” nu e o etichetă AB HOMES`);return;}
+  if(MOVE.done.some(x=>x.pid===pc.pid)){showLast('warn','Produsul e deja mutat');return;}
+  scanBusy=true;
+  try{
+    const r=await lookupCode(pc.cod);
+    if(!r){buzz(false);showLast('bad',`${pc.cod} nu există în aplicație`);return;}
+    if(r.stare==='anulat'){buzz(false);showLast('bad',`${pc.cod} e o etichetă ANULATĂ`);return;}
+    const p=prodById(r.produs_id),plan=movePlan(r,p,MOVE.zona);
+    if(!plan){buzz(true);showLast('warn',`${p?p.name:'Produsul'} e deja în zona ${MOVE.zona}`);return;}
+    await sb('PATCH',`produse?id=eq.${plan.pid}`,{zona:plan.to});
+    await sb('PATCH',`stoc_coduri?produs_id=eq.${plan.pid}&stare=neq.anulat`,{zona:plan.to});
+    if(p)p.zona=plan.to;Object.values(CODE_CACHE).forEach(c=>{if(Number(c.produs_id)===plan.pid)c.zona=plan.to;});
+    MOVE.done.unshift(plan);buzz(true);
+    showLast('ok',`✓ ${p?p.name:'Produs #'+plan.pid} → zona ${plan.to}`);renderMoveList();
+    sb('POST','stoc_scanari',{sesiune:'mutare-'+MOVE.zona+'-'+new Date().toISOString().slice(0,10),tip:'mutare',cod:pc.cod,produs_id:plan.pid,zona:plan.to,operator:opName||null}).catch(()=>{});
+  }catch(e){buzz(false);showLast('bad','Nu s-a mutat: '+e.message);}
+  finally{scanBusy=false;}
+}
 function manualAdd(){const i=document.getElementById('code-inp');const v=i.value;i.value='';if(v.trim())handleCode(v);}
 
 /* ── Cameră (ZXing, ca în Staff — merge și pe iPhone/iPad, unde BarcodeDetector lipsește) ── */
@@ -287,7 +339,7 @@ async function startCam(){
   if(!navigator.mediaDevices?.getUserMedia){if(st)st.textContent='Camera nu e disponibilă — scrie codurile de mână';return;}
   try{
     await ensureZXing();
-    if(VIEW!=='scan')return;
+    if(VIEW!=='scan'&&VIEW!=='move')return;
     const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.QR_CODE]);
     zx=new ZXing.BrowserMultiFormatReader(hints,250);
     await zx.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},'scan-video',res=>{
@@ -350,7 +402,7 @@ async function applyReview(){
 }
 function discardSession(){if(!confirm('Renunți la acest inventar? Scanările se șterg din telefon (stocul nu se schimbă).'))return;SESS=null;saveSess();renderHome();}
 
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if(VIEW==='scan')startCam();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if(VIEW==='scan'||VIEW==='move')startCam();});
 renderName();renderHome();if(!opName)askName();
 </script>
 </body>
