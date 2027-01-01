@@ -102,4 +102,18 @@ t('#904 legături: applyInvoice → etichete recepție; Scanner are Recepție ac
   assert.ok(scn.includes('onclick="startReceipt()"')&&!/disabled onclick="toast\('Recepția/.test(scn));
   assert.ok(fn(scn,'handleReceipt').includes('&stare=eq.receptie'));
 });
+eval(fn(scn,'awbNormS')+fn(scn,'awbVariants'));
+t('#905 variante AWB: exact, fără spații, fără sufix de colet; scurt → nimic',()=>{
+  assert.deepStrictEqual(awbVariants('4EMGLN123456789'),['4EMGLN123456789','4EMGLN123456789001']);
+  assert.deepStrictEqual(awbVariants('6001234567'),['6001234567'],'doar cifre (FAN/Cargus) → fără sufix');
+  assert.deepStrictEqual(awbVariants(' 67833 5140040 '),['67833 5140040','678335140040']);
+  assert.deepStrictEqual(awbVariants('1ONB24123456789001'),['1ONB24123456789001','1ONB24123456789']);
+  assert.deepStrictEqual(awbVariants('12345'),[]);
+});
+t('#905 legături: Retur activ, coduri de bare doar la Retur, rpc stoc_retur_rand',()=>{
+  assert.ok(scn.includes('onclick="startReturn()"')&&!scn.includes("Returul de la AWB vine"));
+  assert.ok(/if\(VIEW!=='ret'\)hints\.set\(ZXing\.DecodeHintType\.POSSIBLE_FORMATS/.test(scn));
+  assert.ok(fn(scn,'applyReturn').includes("rpc/stoc_retur_rand"));
+  assert.ok(fn(scn,'handleReturnAwb').includes('parseScanCode(text)'),'eticheta produsului e refuzată la retur');
+});
 console.log(`\n${ok} verificări OK`);

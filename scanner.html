@@ -197,7 +197,7 @@ function reviewPlan(s,prods,activeByPid){
 let VIEW='home';
 function setView(v,title){VIEW=v;document.getElementById('hdr-title').textContent=title||'📱 Scanner';document.getElementById('back-btn').style.display=v==='home'?'none':'';}
 function goBack(){
-  if(VIEW==='move'||VIEW==='rcp'){stopCam();renderHome();return;}
+  if(VIEW==='move'||VIEW==='rcp'||VIEW==='ret'){stopCam();renderHome();return;}
   if(VIEW==='scan'){if(SESS&&SESS.order.length&&!confirm('Ieși din inventar? Scanările rămân salvate în telefon și le poți continua mai târziu.'))return;stopCam();renderHome();}
   else if(VIEW==='review'){renderScan();}
   else renderHome();
@@ -209,7 +209,7 @@ function renderHome(){
     ${s?`<button class="big" onclick="resumeSession()"><div class="ic">⏯</div><div><b>Continuă inventarul zonei ${esc(s.zona)}</b><span>${Object.keys(s.codes).length} bucăți scanate până acum</span></div></button>`:''}
     <button class="big" onclick="renderZones()"><div class="ic">📦</div><div><b>Inventar</b><span>Scanezi toate etichetele dintr-o zonă; aplicația numără singură</span></div></button>
     <button class="big" onclick="renderMoveZones()"><div class="ic">📍</div><div><b>Mută în altă zonă</b><span>Alegi zona nouă și scanezi câte o etichetă din fiecare produs mutat</span></div></button>
-    <button class="big" disabled onclick="toast('Returul de la AWB vine în etapa următoare')"><div class="ic">↩️</div><div><b>Retur</b><span>Pornește de la AWB — în curând</span></div></button>
+    <button class="big" onclick="startReturn()"><div class="ic">↩️</div><div><b>Retur</b><span>Scanezi AWB-ul coletului întors; alegi bun de vânzare sau deteriorat</span></div></button>
     <button class="big" onclick="startReceipt()"><div class="ic">🏷️</div><div><b>Recepție</b><span>Marfa sosită: lipești eticheta de pe factură și o scanezi</span></div></button>
     <p class="note" style="text-align:center">Pe telefon: Partajează → „Adaugă pe ecranul principal”, ca să-l ai ca aplicație.</p>
   </div>`;
@@ -261,6 +261,7 @@ async function lookupCode(cod){
 async function handleCode(text){
   if(VIEW==='move')return handleMove(text);
   if(VIEW==='rcp')return handleReceipt(text);
+  if(VIEW==='ret')return handleReturnAwb(text);
   if(!SESS||scanBusy)return;
   const pc=parseScanCode(text);
   if(!pc){buzz(false);showLast('bad',`„${String(text).slice(0,40)}” nu e o etichetă AB HOMES`);return;}
@@ -373,6 +374,78 @@ async function handleReceipt(text){
   }catch(e){buzz(false);showLast('bad','Eroare: '+e.message);}
   finally{scanBusy=false;}
 }
+/* ── ↩️ Retur (#905): AWB → rândurile comenzii → bun de vânzare / deteriorat (rpc stoc_retur_rand, o singură dată pe rând) ── */
+let RET={awb:'',rows:[],qty:{}};
+const RET_COLS='id,platforma,comanda_id,client_nume,produs_id,produs_nume,titlu_extern,cantitate,efecte_aplicate,anulata,impachetat,awb,retur_at,retur_qty,retur_stare';
+function awbNormS(v){return String(v||'').replace(/\s+/g,'').toUpperCase();}
+// Variante de căutat pentru un cod de bare de pe colet: exact, fără spații, fără / cu sufixul de colet „001” (eMAG le salvează în ambele feluri).
+function awbVariants(text){
+  const a=String(text||'').trim(),n=awbNormS(a),out=[];
+  [a,n].forEach(x=>{if(x&&x.length>=6&&!out.includes(x))out.push(x);});
+  if(/^[A-Z0-9]{9,}\d{3}$/.test(n)&&/00\d$/.test(n)){const s=n.slice(0,-3);if(!out.includes(s))out.push(s);}
+  else if(/^[A-Z0-9]{9,}$/.test(n)&&/[A-Z]/.test(n)&&!out.includes(n+'001'))out.push(n+'001');   // eMAG: salvat uneori cu sufixul coletului
+  return out;
+}
+function retPlatLabel(p){return({emag:'eMAG',trendyol:'Trendyol',vinted:'Vinted',olx:'OLX'})[String(p||'').toLowerCase()]||p||'';}
+function startReturn(){
+  askName();setView('ret','↩️ Retur');RET={awb:'',rows:[],qty:{}};
+  document.getElementById('main').innerHTML=`
+    <div class="cam" id="cam"><video id="scan-video" playsinline muted></video><div class="aim" style="inset:32% 8%"></div><div class="st" id="cam-st">Se pornește camera…</div></div>
+    <div class="row" style="margin-top:10px"><input class="inp" id="code-inp" placeholder="sau scrie AWB-ul" onkeydown="if(event.key==='Enter')manualAdd()" autocomplete="off" autocapitalize="characters"><button class="btn pri" onclick="manualAdd()">Caută</button></div>
+    <div class="last" id="last"></div><div id="ret-body"></div>`;
+  startCam();
+  loadData().then(()=>{if(VIEW==='ret'&&RET.rows.length)renderReturnRows();}).catch(()=>{});   // poza + zona produsului
+}
+async function handleReturnAwb(text){
+  if(scanBusy)return;
+  if(parseScanCode(text)){buzz(false);showLast('warn','Asta e eticheta produsului — scanează AWB-ul de pe colet');return;}
+  const vs=awbVariants(text);if(!vs.length){buzz(false);showLast('bad','Cod prea scurt pentru un AWB');return;}
+  if(RET.awb&&vs.includes(RET.awb))return;
+  scanBusy=true;
+  try{
+    let rows=[];
+    for(const v of vs){
+      const e=encodeURIComponent(v);
+      const part=[].concat(await sb('GET',`platforma_comenzi?select=${RET_COLS}&awb=eq.${e}`)||[],await sb('GET',`platforma_comenzi?select=${RET_COLS}&awb_extra=cs.${encodeURIComponent(JSON.stringify([v]))}`).catch(()=>[])||[]);
+      rows=rows.concat(part);if(rows.length)break;
+    }
+    const seen=new Set();rows=rows.filter(r=>!seen.has(r.id)&&seen.add(r.id));
+    if(!rows.length){buzz(false);showLast('bad',`Nicio comandă cu AWB-ul ${vs[0]}`);return;}
+    RET={awb:vs[0],rows,qty:{}};rows.forEach(r=>{RET.qty[r.id]=Number(r.cantitate)||1;});
+    buzz(true);showLast('ok',`✓ ${retPlatLabel(rows[0].platforma)} · comanda ${rows[0].comanda_id||'—'}${rows[0].client_nume?' · '+rows[0].client_nume:''}`);
+    renderReturnRows();
+  }catch(e){buzz(false);showLast('bad',/retur_at/.test(e.message)?'Rulează în Supabase SQL-ul pentru retur (din chat)':'Eroare: '+e.message);}
+  finally{scanBusy=false;}
+}
+function renderReturnRows(){
+  const el=document.getElementById('ret-body');if(!el)return;
+  el.innerHTML=`<div class="sec">Produsele din colet</div>`+RET.rows.map(r=>{
+    const p=prodById(r.produs_id),nm=p?p.name:(r.produs_nume||r.titlu_extern||'Produs neasociat');
+    const img=p&&p.img?`<img src="${esc(imgSrc(p.img))}" onerror="this.outerHTML='<div class=&quot;ph&quot;>📦</div>'">`:'<div class="ph">📦</div>';
+    if(r.retur_at)return`<div class="it">${img}<div class="nm">${esc(nm)}<div class="sub"><span class="tag ${r.retur_stare==='bun'?'gr':'rd'}">deja returnat — ${r.retur_stare==='bun'?'bun de vânzare':'deteriorat'}</span>${esc(new Date(r.retur_at).toLocaleDateString('ro-RO'))}</div></div><div class="q">${fmtQ(r.retur_qty)}</div></div>`;
+    const note=r.anulata?'<span class="tag or">comandă anulată</span>':!r.efecte_aplicate?'<span class="tag or">stocul nu fusese scăzut</span>':'';
+    return`<div class="it" style="flex-wrap:wrap">${img}<div class="nm">${esc(nm)}<div class="sub">${note}comandat ${fmtQ(r.cantitate)} buc.${p?` · zona ${esc(zoneOfProduct(p)||'—')}`:''}</div></div>
+      <div class="row" style="width:100%;margin-top:8px"><span class="note" style="margin:0">Bucăți întoarse:</span><input class="inp" style="max-width:80px;text-align:center" type="text" inputmode="decimal" value="${fmtQ(RET.qty[r.id])}" onchange="RET.qty[${r.id}]=Number(String(this.value).replace(',','.'))||0"></div>
+      <div class="row" style="width:100%;margin-top:8px"><button class="btn gr" style="flex:1" onclick="applyReturn(${r.id},'bun')">✓ Bun de vânzare</button><button class="btn" style="flex:1;color:var(--rd);border-color:var(--rd)" onclick="applyReturn(${r.id},'deteriorat')">✗ Deteriorat</button></div></div>`;
+  }).join('')+`<button class="btn full" style="margin-top:6px" onclick="startReturn()">↩️ Alt colet</button>`;
+}
+async function applyReturn(id,stare){
+  const r=RET.rows.find(x=>x.id===id);if(!r||r.retur_at)return;
+  const q=Number(RET.qty[id]);if(!(q>0)||q>Number(r.cantitate||1)){toast(`Cantitate între 1 și ${fmtQ(r.cantitate)}`);return;}
+  const p=prodById(r.produs_id),nm=p?p.name:(r.produs_nume||'produsul');
+  const msg=stare==='bun'?(r.efecte_aplicate?`${q} × ${nm} se pune înapoi în stoc${p?` (zona ${zoneOfProduct(p)||'—'})`:''}.`:`${q} × ${nm}: stocul nu fusese scăzut, deci rămâne cum e.`)
+    :`${q} × ${nm} e DETERIORAT — nu intră înapoi în stoc${r.efecte_aplicate?'':' (și se scade acum, pentru că nu fusese scăzut)'}.`;
+  if(!confirm(msg+'\n\nConfirmi?'))return;
+  try{
+    const res=await sb('POST','rpc/stoc_retur_rand',{p_id:id,p_qty:q,p_stare:stare,p_operator:opName||null});
+    if(res&&res.already){toast('Returul era deja înregistrat');}
+    else toast(stare==='bun'?(Number(res&&res.stockBack)>0?`✓ +${fmtQ(res.stockBack)} în stoc${p?' · pune-l în zona '+(zoneOfProduct(p)||'—'):''}`:'✓ Retur înregistrat (stocul nu se schimbă)'):'✓ Înregistrat ca deteriorat');
+    Object.assign(r,{retur_at:new Date().toISOString(),retur_qty:q,retur_stare:stare,efecte_aplicate:true});
+    if(res&&res.already)Object.assign(r,{retur_stare:res.retur_stare,retur_at:res.retur_at});
+    buzz(true);renderReturnRows();
+    sb('POST','stoc_scanari',{sesiune:'retur-'+new Date().toISOString().slice(0,10),tip:'retur',cod:RET.awb,produs_id:r.produs_id,zona:p?zoneOfProduct(p)||null:null,operator:opName||null}).catch(()=>{});
+  }catch(e){buzz(false);toast(/stoc_retur_rand/.test(e.message)?'Rulează în Supabase SQL-ul pentru retur (din chat)':'Nu s-a salvat: '+e.message);}
+}
 function manualAdd(){const i=document.getElementById('code-inp');const v=i.value;i.value='';if(v.trim())handleCode(v);}
 
 /* ── Cameră (ZXing, ca în Staff — merge și pe iPhone/iPad, unde BarcodeDetector lipsește) ── */
@@ -386,8 +459,8 @@ async function startCam(){
   if(!navigator.mediaDevices?.getUserMedia){if(st)st.textContent='Camera nu e disponibilă — scrie codurile de mână';return;}
   try{
     await ensureZXing();
-    if(VIEW!=='scan'&&VIEW!=='move'&&VIEW!=='rcp')return;
-    const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.QR_CODE]);
+    if(VIEW!=='scan'&&VIEW!=='move'&&VIEW!=='rcp'&&VIEW!=='ret')return;
+    const hints=new Map();if(VIEW!=='ret')hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.QR_CODE]);   // la Retur: și coduri de bare (AWB)
     zx=new ZXing.BrowserMultiFormatReader(hints,250);
     await zx.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},'scan-video',res=>{
       if(!res)return;const t=res.getText(),now=Date.now();
@@ -449,7 +522,7 @@ async function applyReview(){
 }
 function discardSession(){if(!confirm('Renunți la acest inventar? Scanările se șterg din telefon (stocul nu se schimbă).'))return;SESS=null;saveSess();renderHome();}
 
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if(VIEW==='scan'||VIEW==='move'||VIEW==='rcp')startCam();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if(VIEW==='scan'||VIEW==='move'||VIEW==='rcp'||VIEW==='ret')startCam();});
 renderName();renderHome();if(!opName)askName();
 </script>
 </body>
