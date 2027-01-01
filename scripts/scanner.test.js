@@ -19,7 +19,7 @@ t('cod scanat: normalizat, litere mici, URL, zerouri; altceva → null',()=>{
   assert.deepStrictEqual(parseScanCode('https://x.ro/c/AB1069-0003'),{cod:'AB1069-0003',pid:1069});
   assert.strictEqual(parseScanCode('AB060592'),null);assert.strictEqual(parseScanCode('5901234123457'),null);assert.strictEqual(parseScanCode(''),null);
 });
-eval(fn(scn,'newSession')+fn(scn,'sessAdd')+fn(scn,'sessSummary')+fn(scn,'reviewPlan'));
+eval(fn(scn,'seasonBoxNorm')+fn(scn,'newSession')+fn(scn,'sessAdd')+fn(scn,'sessSummary')+fn(scn,'reviewPlan')+fn(scn,'sessBoxCounts'));
 t('sesiune: dubluri ignorate, rezumat pe produs, mutate din altă zonă',()=>{
   const s=newSession('B');
   assert.strictEqual(sessAdd(s,{cod:'AB1-0001',produs_id:1,zona:'B'}),'new');
@@ -61,14 +61,14 @@ t('vercel: /scanner + fișierele statice înainte de rescrierea generală; făr�
   assert.ok(api.length<=12,'api: '+api.length);
 });
 t('Admin: zona în PROD_COLS/dbToP, nu în pToDb; pagina în meniu; Staff are butonul Scanner',()=>{
-  assert.ok(/const PROD_COLS='[^']*,zona'/.test(idx));assert.ok(fn(idx,'dbToP').includes("zona:r.zona||''"));assert.ok(!/zona/.test(fn(idx,'pToDb')));
+  assert.ok(/const PROD_COLS='[^']*,zona(,cutie)?'/.test(idx));assert.ok(fn(idx,'dbToP').includes("zona:r.zona||''"));assert.ok(!/zona/.test(fn(idx,'pToDb')));
   assert.ok(idx.includes(`goPage('zone',this)`)&&idx.includes('id="page-zone"'));
   assert.ok(stf.includes('onclick="openScannerQR()"')&&stf.includes('async function openScannerQR('));
   const rx=eval(idx.match(/const AI_INV_MANUAL_SRC=(\/[^\n]*\/i);/)[1]);assert.ok(rx.test('inventar initial zona a')&&rx.test('receptie: nu au sosit')&&!rx.test('import stoc'));
 });
 t('#903/#469: STOC_ZONES identic și în staff.html; Staff citește categoria+zona și arată zona pe card',()=>{
   assert.strictEqual(block(stf,'const STOC_ZONES=['),zI);
-  assert.ok(/STAFF_PROD_URL='produse\?select=[^']*,category,zona&/.test(stf));
+  assert.ok(/STAFF_PROD_URL='produse\?select=[^']*,category,zona(,cutie)?&/.test(stf));
   assert.ok(!stf.includes("price_buy_ttc,archived&order=id.asc'"),'toate încărcările folosesc STAFF_PROD_URL');
   const li=fn(stf,'lineInfoHtml');assert.ok(li.includes('line-zone')&&li.includes('zoneOfProduct(p)'));
 });
@@ -163,5 +163,35 @@ t('#906 sănătatea stocului: corecturi cu semn, cauze implicite, încurcate, re
   assert.deepStrictEqual(s.zone.B,{minus:12,plus:12,n:2});assert.strictEqual(s.zone['?'].minus,2);
   assert.deepStrictEqual(s.repeat.map(x=>[x.pid,x.n,x.net]),[[5,2,-2]]);
   assert.strictEqual(s.cause.deteriorat,1);assert.strictEqual(s.cause.necunoscut,25);
+});
+t('#907 seasonBoxNorm identic în index.html și scanner.html; normalizare cutii',()=>{
+  assert.strictEqual(fn(idx,'seasonBoxNorm'),fn(scn,'seasonBoxNorm'));
+  assert.strictEqual(seasonBoxNorm('3'),'S3');assert.strictEqual(seasonBoxNorm(' s1, S3 3 ; 12'),'S1, S3, S12');
+  assert.strictEqual(seasonBoxNorm('S03/s10'),'S3, S10');assert.strictEqual(seasonBoxNorm('cutie'),'');assert.strictEqual(seasonBoxNorm('0'),'');assert.strictEqual(seasonBoxNorm(null),'');
+});
+t('#907 inventar sezon: cutia pe fiecare cod, cutiile pe produs, numărătoare pe cutie; alte zone fără cutie',()=>{
+  const s=newSession('S');assert.strictEqual(s.box,'S1');assert.ok(!('box' in newSession('A')));
+  sessAdd(s,{cod:'AB1-0001',produs_id:1,zona:'S',box:'S2'});sessAdd(s,{cod:'AB1-0002',produs_id:1,zona:'S',box:'S10'});sessAdd(s,{cod:'AB1-0003',produs_id:1,zona:'S',box:'S2'});sessAdd(s,{cod:'AB2-0001',produs_id:2,zona:'S'});
+  const sum=Object.fromEntries(sessSummary(s).map(g=>[g.pid,g]));
+  assert.deepStrictEqual(sum[1].boxes,['S2','S10']);assert.deepStrictEqual(sum[2].boxes,[]);
+  assert.deepStrictEqual(sessBoxCounts(s),{S2:2,S10:1});
+  const plan=reviewPlan(s,[{id:1,category:'Crăciun'},{id:2,category:'Crăciun'}],{});assert.deepStrictEqual(plan.find(x=>x.pid===1).boxes,['S2','S10']);
+});
+const qty=p=>Math.max(0,(Number(p.bought)||0)-(Number(p.sold)||0));
+eval(fn(idx,'seasonStats'));
+t('#907 rezumat sezon: cutii, fără cutie, fără etichete, arhivate; doar zona S',()=>{
+  const prods=[{id:1,category:'Crăciun',bought:5,sold:1,cutie:'S1, S2'},{id:2,category:'Crăciun',bought:3,sold:0,archived:true,cutie:'S2'},{id:3,category:'Crăciun',bought:2,sold:0},{id:4,category:'Crăciun',bought:1,sold:1},{id:5,category:'Decor',zona:'S',bought:1,sold:0,cutie:'s7'},{id:6,category:'Decor',bought:9,sold:0}];
+  const st=seasonStats(prods,{1:4,2:3});
+  assert.deepStrictEqual([st.n,st.active,st.arch,st.pcs,st.noBox,st.noLabel],[5,4,1,10,1,2]);
+  assert.deepStrictEqual(st.boxes,{S1:{n:1,pcs:4},S2:{n:2,pcs:7},S7:{n:1,pcs:1}});
+});
+t('#907 legături: arhivare în bloc pe zona S, cutie în Admin/Scanner/Staff, fallback fără coloană',()=>{
+  const a=fn(idx,'seasonArchive');assert.ok(a.includes("zoneOfProduct(p)==='S'")&&a.includes('archived:on,archived_at:on?stamp:null')&&a.includes('confirm(msg)'));
+  assert.ok(fn(idx,'renderZonePage').includes("ZN.zone==='S'?seasonHtml()"));
+  assert.ok(/brand_propriu,zona,cutie'/.test(idx)&&idx.includes("cutie:r.cutie||''"));
+  assert.ok(fn(scn,'applyReview').includes("{cutie:x.boxes.join(', ')}"));
+  assert.ok(fn(scn,'handleCode').includes("box:SESS.box||'S1'"));
+  assert.ok(fn(stf,'staffProdsGet').includes("replace(',cutie','')")&&stf.includes("'cutia '+esc(p.cutie)"));
+  assert.ok(!stf.includes("sb('GET',STAFF_PROD_URL)")||(stf.match(/sb\('GET',STAFF_PROD_URL\)/g)||[]).length===1);
 });
 console.log(`\n${ok} verificări OK`);

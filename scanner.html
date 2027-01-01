@@ -55,6 +55,8 @@ input{font:inherit}
 .btn.full{width:100%;padding:15px;font-size:19px}
 .btn:disabled{opacity:.5}
 .stats{display:flex;gap:8px;margin:12px 0}
+.boxbar{display:flex;align-items:center;gap:8px;margin-top:10px;background:var(--acc-light);border:2px solid var(--acc);border-radius:14px;padding:8px 10px}
+.boxbar .lbl{font-weight:800;font-size:15px}.boxbar b{font-size:30px;color:var(--acc2);min-width:64px;text-align:center}.boxbar .btn{min-width:48px;font-size:22px;padding:6px 10px}.boxbar small{margin-left:auto;font-size:13px;color:#555;text-align:right}
 .stat{flex:1;background:var(--surf);border:1px solid var(--b1);border-radius:var(--r);padding:10px;text-align:center}
 .stat b{display:block;font-size:26px;font-weight:800;font-family:var(--mono)}
 .stat span{font-size:13px;color:var(--t3);font-weight:700}
@@ -182,16 +184,22 @@ function appPhysical(p){return p?(Number(p.bought)||0)-(Number(p.sold)||0)-(PEND
 
 /* ── Sesiune de inventar (păstrată în telefon, ca o reîncărcare să nu piardă scanările) ── */
 let SESS=null;
-function newSession(zona){return{id:'inv-'+zona+'-'+Date.now().toString(36),zona,startedAt:new Date().toISOString(),codes:{},order:[]};}
+function newSession(zona){const s={id:'inv-'+zona+'-'+Date.now().toString(36),zona,startedAt:new Date().toISOString(),codes:{},order:[]};if(zona==='S')s.box='S1';return s;}
+// Bucăți scanate în fiecare cutie (zona S).
+function sessBoxCounts(s){const m={};Object.values(s.codes||{}).forEach(c=>{if(c.box)m[c.box]=(m[c.box]||0)+1;});return m;}
+function setBox(v){if(!SESS||SESS.zona!=='S')return;let b;if(typeof v==='number'){const n=Math.max(1,(Number(String(SESS.box||'S1').slice(1))||1)+v);b='S'+n;}else{b=seasonBoxNorm(v).split(', ')[0];if(!b){toast('Scrie numărul cutiei');return;}}SESS.box=b;saveSess();renderBoxBar();}
+function renderBoxBar(){const el=document.getElementById('boxbar');if(!el||!SESS||SESS.zona!=='S')return;const bc=sessBoxCounts(SESS),ks=Object.keys(bc).sort((a,b)=>a.slice(1)-b.slice(1));el.innerHTML=`<span class="lbl">📦 Cutia</span><button class="btn" onclick="setBox(-1)">−</button><b>${esc(SESS.box||'S1')}</b><button class="btn" onclick="setBox(1)">+</button><small>${bc[SESS.box]||0} scanate aici${ks.length>1?'<br>'+ks.map(b=>`${b}: ${bc[b]}`).join(' · '):''}</small>`;}
 function saveSess(){try{SESS?localStorage.setItem(SESS_KEY,JSON.stringify(SESS)):localStorage.removeItem(SESS_KEY);}catch(e){}}
 function loadSess(){try{const s=JSON.parse(localStorage.getItem(SESS_KEY)||'null');return s&&s.zona&&s.codes?s:null;}catch(e){return null;}}
 // Adaugă un cod verificat în sesiune. Întoarce 'new' sau 'dup'.
-function sessAdd(s,rec){if(s.codes[rec.cod])return'dup';s.codes[rec.cod]={pid:Number(rec.produs_id),zona:rec.zona||'',at:Date.now()};s.order.unshift(rec.cod);return'new';}
+// Zona S (#907): fiecare cod ține și cutia în care a fost scanat. seasonBoxNorm = COPIE identică în index.html.
+function seasonBoxNorm(v){const out=[];String(v||'').toUpperCase().split(/[\s,;\/+]+/).forEach(t=>{const m=t.match(/^S?0*(\d{1,3})$/);if(m&&Number(m[1])>0){const b='S'+Number(m[1]);if(!out.includes(b))out.push(b);}});return out.sort((a,b)=>Number(a.slice(1))-Number(b.slice(1))).join(', ');}
+function sessAdd(s,rec){if(s.codes[rec.cod])return'dup';s.codes[rec.cod]={pid:Number(rec.produs_id),zona:rec.zona||'',at:Date.now()};if(rec.box)s.codes[rec.cod].box=rec.box;s.order.unshift(rec.cod);return'new';}
 // Rezumat pe produs: bucăți scanate, codurile lor, câte erau în altă zonă.
 function sessSummary(s){
   const by={};
-  (s.order||[]).forEach(cod=>{const c=s.codes[cod];if(!c)return;const g=by[c.pid]||(by[c.pid]={pid:c.pid,n:0,codes:[],moved:0});g.n++;g.codes.push(cod);if(c.zona&&c.zona!==s.zona)g.moved++;});
-  return Object.values(by);
+  (s.order||[]).forEach(cod=>{const c=s.codes[cod];if(!c)return;const g=by[c.pid]||(by[c.pid]={pid:c.pid,n:0,codes:[],moved:0,boxes:[]});g.n++;g.codes.push(cod);if(c.box&&!g.boxes.includes(c.box))g.boxes.push(c.box);if(c.zona&&c.zona!==s.zona)g.moved++;});
+  return Object.values(by).map(g=>{const b=seasonBoxNorm(g.boxes.join(','));return{...g,boxes:b?b.split(', '):[]};});
 }
 // Planul de aplicare: produsele scanate (bifate implicit, cu excepția celor care au altă zonă) +
 // produsele zonei care au etichete active dar n-au fost scanate deloc (nebifate — ar ajunge la 0).
@@ -200,7 +208,7 @@ function reviewPlan(s,prods,activeByPid){
   sum.forEach(g=>{
     const p=prods.find(x=>Number(x.id)===g.pid),pz=zoneOfProduct(p);
     const other=!!(p&&pz&&pz!==s.zona);
-    out.push({pid:g.pid,p,scanned:g.n,codes:g.codes,counted:g.n,checked:!!p&&!other,otherZone:other?pz:'',missingProduct:!p,unscanned:false});
+    out.push({pid:g.pid,p,scanned:g.n,codes:g.codes,boxes:g.boxes,counted:g.n,checked:!!p&&!other,otherZone:other?pz:'',missingProduct:!p,unscanned:false});
   });
   prods.filter(p=>!seen.has(Number(p.id))&&zoneOfProduct(p)===s.zona&&(activeByPid[p.id]||0)>0).forEach(p=>{
     out.push({pid:Number(p.id),p,scanned:0,codes:[],counted:0,checked:false,otherZone:'',missingProduct:false,unscanned:true,labels:activeByPid[p.id]});
@@ -224,7 +232,7 @@ function renderCycleCard(){
   el.innerHTML=!d.zone?'':d.done?`<div class="last on ok" style="margin:0">✓ Azi s-a numărat zona ${esc(d.zone)} · ${esc(zoneName(d.zone))}</div>`:`<button class="big" style="border-color:var(--acc);background:var(--acc-light)" onclick="startSession('${d.zone}')"><div class="ic" style="background:#fff;font-weight:800;color:var(--acc)">${esc(d.zone)}</div><div><b>📅 Azi: inventar zona ${esc(d.zone)}</b><span>${esc(zoneName(d.zone))}${CYCLE[d.zone]&&CYCLE[d.zone].at?' · ultima dată '+new Date(CYCLE[d.zone].at).toLocaleDateString('ro-RO'):' · nenumărată până acum'}</span></div></button>`;
 }
 async function saveCycleDone(zona,n,diff){
-  if(!CYCLE_ZONES.includes(zona))return;
+  if(!CYCLE_ZONES.includes(zona)&&zona!=='S')return;
   try{await loadCycle();const next={...CYCLE,[zona]:{at:new Date().toISOString(),by:opName||'',n,diff}};const value=JSON.stringify(next);
     const upd=await sb('PATCH',`setari_app?key=eq.${CYCLE_KEY}`,{value});if(!upd||!upd.length)await sb('POST','setari_app',{key:CYCLE_KEY,value});CYCLE=next;}catch(e){console.warn('ciclu:',e);}
 }
@@ -246,7 +254,7 @@ async function renderZones(){
   const m=document.getElementById('main');m.innerHTML='<div class="empty">Se încarcă produsele…</div>';
   try{await loadData();}catch(e){m.innerHTML=`<div class="empty">Nu s-au putut încărca produsele: ${esc(e.message)}<br><br><button class="btn" onclick="renderZones()">Reîncearcă</button></div>`;return;}
   const cnt={};PRODS.filter(p=>!p.archived||zoneOfProduct(p)==='S').forEach(p=>{const z=zoneOfProduct(p)||'?';cnt[z]=(cnt[z]||0)+1;});
-  m.innerHTML=`<div class="zones">${STOC_ZONES.map(z=>`<button class="zone" onclick="startSession('${z.z}')"><div class="l">${z.z}</div><div class="n">${esc(z.name)}</div><div class="c">${cnt[z.z]||0} produse</div></button>`).join('')}</div>
+  m.innerHTML=`<div class="zones">${STOC_ZONES.map(z=>`<button class="zone" onclick="startSession('${z.z}')"><div class="l">${z.z}</div><div class="n">${esc(z.name)}${z.z==='S'?' · pe cutii':''}</div><div class="c">${cnt[z.z]||0} produse</div></button>`).join('')}</div>
   <p class="note">Scanezi fiecare etichetă din zonă o singură dată. La final vezi diferențele față de aplicație și alegi ce se salvează.</p>`;
 }
 function startSession(z){
@@ -262,12 +270,13 @@ function renderScan(){
   setView('scan',`📦 Zona ${SESS.zona} · ${zoneName(SESS.zona)}`);
   document.getElementById('main').innerHTML=`
     <div class="cam" id="cam"><video id="scan-video" playsinline muted></video><div class="aim"></div><div class="st" id="cam-st">Se pornește camera…</div></div>
+    ${SESS.zona==='S'?'<div class="boxbar" id="boxbar"></div>':''}
     <div class="row" style="margin-top:10px"><input class="inp" id="code-inp" placeholder="sau scrie codul: AB123-0001" onkeydown="if(event.key==='Enter')manualAdd()" autocomplete="off" autocapitalize="characters"><button class="btn pri" onclick="manualAdd()">Adaugă</button></div>
     <div class="last" id="last"></div>
     <div class="stats"><div class="stat"><b id="st-n">0</b><span>bucăți</span></div><div class="stat"><b id="st-p">0</b><span>produse</span></div></div>
     <div id="scan-list"></div>
     <div class="sticky-bot"><button class="btn gr full" onclick="renderReview()">✓ Termină și vezi diferențele</button></div>`;
-  renderScanList();startCam();
+  renderBoxBar();renderScanList();startCam();
 }
 function renderScanList(){
   const sum=sessSummary(SESS),el=document.getElementById('scan-list');if(!el)return;
@@ -275,7 +284,7 @@ function renderScanList(){
   el.innerHTML=sum.length?`<div class="sec">Scanate</div>`+sum.map(g=>{
     const p=prodById(g.pid),pz=zoneOfProduct(p);
     const img=p&&p.img?`<img src="${esc(imgSrc(p.img))}" onerror="this.outerHTML='<div class=&quot;ph&quot;>📦</div>'">`:'<div class="ph">📦</div>';
-    return`<div class="it">${img}<div class="nm">${esc(p?p.name:'Produs #'+g.pid)}<div class="sub">${pz&&pz!==SESS.zona?`<span class="tag or">zona ${esc(pz)}</span>`:''}${g.moved?`<span class="tag ac">${g.moved} mutate aici</span>`:''}în aplicație ${fmtQ(appPhysical(p))}</div></div><div class="q">${g.n}<small>scanate</small></div></div>`;
+    return`<div class="it">${img}<div class="nm">${esc(p?p.name:'Produs #'+g.pid)}<div class="sub">${pz&&pz!==SESS.zona?`<span class="tag or">zona ${esc(pz)}</span>`:''}${g.moved?`<span class="tag ac">${g.moved} mutate aici</span>`:''}${g.boxes&&g.boxes.length?`<span class="tag ac">📦 ${esc(g.boxes.join(', '))}</span>`:''}în aplicație ${fmtQ(appPhysical(p))}</div></div><div class="q">${g.n}<small>scanate</small></div></div>`;
   }).join(''):'<div class="empty">Scanează prima etichetă.</div>';
 }
 function showLast(cls,msg){const el=document.getElementById('last');if(!el)return;el.className='last on '+cls;el.textContent=msg;const c=document.getElementById('cam');if(c){c.classList.remove('flash-ok','flash-bad');c.classList.add(cls==='ok'?'flash-ok':'flash-bad');setTimeout(()=>c.classList.remove('flash-ok','flash-bad'),500);}}
@@ -298,7 +307,7 @@ async function handleCode(text){
     const r=await lookupCode(pc.cod);
     if(!r){buzz(false);showLast('bad',`${pc.cod} nu există în aplicație (etichetă netipărită de noi?)`);return;}
     if(r.stare==='anulat'){buzz(false);showLast('bad',`${pc.cod} e o etichetă ANULATĂ — scoate-o de pe produs`);return;}
-    sessAdd(SESS,r);saveSess();buzz(true);
+    sessAdd(SESS,SESS.zona==='S'?{...r,box:SESS.box||'S1'}:r);saveSess();buzz(true);renderBoxBar();
     const p=prodById(r.produs_id);
     showLast('ok',`✓ ${p?p.name:'Produs #'+r.produs_id}${r.zona&&r.zona!==SESS.zona?` · era în zona ${r.zona}`:''}`);
     renderScanList();
@@ -515,7 +524,7 @@ function renderReviewList(){
   const row=(x,i)=>{
     const p=x.p,app=appPhysical(p),d=Number(x.counted)-app;
     const img=p&&p.img?`<img src="${esc(imgSrc(p.img))}" style="width:46px;height:46px;border-radius:9px;object-fit:cover" onerror="this.remove()">`:'';
-    const tags=(x.otherZone?`<span class="tag or">e în zona ${esc(x.otherZone)} — bifează doar dacă TOATE bucățile sunt aici</span>`:'')+(x.unscanned?`<span class="tag rd">${x.labels} etichete, niciuna scanată</span>`:'')+(x.missingProduct?'<span class="tag rd">produs șters</span>':'');
+    const tags=(x.otherZone?`<span class="tag or">e în zona ${esc(x.otherZone)} — bifează doar dacă TOATE bucățile sunt aici</span>`:'')+(x.unscanned?`<span class="tag rd">${x.labels} etichete, niciuna scanată</span>`:'')+(x.missingProduct?'<span class="tag rd">produs șters</span>':'')+(x.boxes&&x.boxes.length?`<span class="tag ac">📦 ${esc(x.boxes.join(', '))}</span>`:'');
     return`<div class="it rv"><input type="checkbox" ${x.checked?'checked':''} ${x.missingProduct?'disabled':''} onchange="PLAN[${i}].checked=this.checked;renderReviewFoot()">
       <div class="nm"><div class="row" style="align-items:flex-start;gap:8px">${img}<div>${esc(p?p.name:'Produs #'+x.pid)}<div class="sub">${tags}scanate ${x.scanned} · în aplicație ${fmtQ(app)} <span class="diff ${d>0?'up':d<0?'dn':''}">${d===0?'= corect':(d>0?'+':'')+fmtQ(d)}</span></div></div></div></div>
       <input class="num" type="text" inputmode="decimal" value="${fmtQ(x.counted)}" onchange="setCounted(${i},this.value)" title="Bucăți numărate (poți adăuga bucățile fără etichetă)"></div>`;
@@ -534,17 +543,19 @@ async function applyReview(){
   if(applyBusy)return;const sel=PLAN.filter(x=>x.checked&&!x.missingProduct);if(!sel.length)return;
   if(!confirm(`Salvez stocul numărat pentru ${sel.length} produse din zona ${SESS.zona}?`))return;
   applyBusy=true;const f=document.getElementById('rv-foot');if(f)f.innerHTML='<div class="empty">Se salvează…</div>';
-  let ok=0,moved=0;const errs=[],failed=new Set();
+  let ok=0,moved=0,boxErr='';const errs=[],failed=new Set();
   for(const x of sel){
     try{
       const r=await sb('POST','rpc/stoc_inventar_aplica',{p_produs:x.pid,p_numarat:Number(x.counted),p_sursa:`Inventar zona ${SESS.zona} (Scanner)`,p_operator:opName||null,p_zona:SESS.zona,p_coduri:x.codes});
       ok++;if(r&&Number(r.delta))moved++;
       if(x.codes.length&&x.otherZone){const p=prodById(x.pid);if(p)p.zona=SESS.zona;}
+      if(SESS.zona==='S'&&x.boxes&&x.boxes.length)await sb('PATCH',`produse?id=eq.${x.pid}`,{cutie:x.boxes.join(', ')}).catch(e=>{boxErr=boxErr||String(e.message||e);});   // #907: cutiile în care s-a găsit
     }catch(e){errs.push((x.p?x.p.name:'#'+x.pid)+': '+e.message);failed.add(x.pid);}
   }
   applyBusy=false;
   if(errs.length){alert(`Salvate ${ok}, eșuate ${errs.length}:\n`+errs.slice(0,6).join('\n')+(/stoc_inventar_aplica/.test(errs[0])?'\n\nRulează SQL-ul pentru zone și coduri în Supabase.':''));PLAN=PLAN.filter(x=>!x.checked||failed.has(x.pid));renderReviewList();return;}   // rămân doar cele nesalvate
-  await saveCycleDone(SESS.zona,ok,moved);   // #906: ciclul lunar
+  await saveCycleDone(SESS.zona,ok,moved);   // #906: ciclul lunar (S = ultimul inventar de sezon)
+  if(boxErr)alert('Stocul s-a salvat, dar cutiile nu: '+(/cutie/.test(boxErr)?'rulează în Supabase SQL-ul pentru cutii (din chat).':boxErr));
   toast(`✓ Inventar salvat: ${ok} produse, ${moved} cu stoc corectat`);
   SESS=null;saveSess();dataAt=0;renderHome();
 }

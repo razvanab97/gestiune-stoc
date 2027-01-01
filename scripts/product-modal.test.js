@@ -37,7 +37,7 @@ eq('antetul se actualizează la tastare în formular',/document\.addEventListene
 // #807 — „Online la vânzare?” / „Online brand propriu?”
 eq('#807: dbToP citește online_vanzare / brand_propriu (null = nesetat)',/onlineSale:r\.online_vanzare\?\?null,brandOwn:r\.brand_propriu\?\?null/.test(src),true);
 eq('#807: pToDb le trimite doar dacă sunt cunoscute și coloana există',/if\(p\.onlineSale!==undefined&&!PROD_COLS_MISSING\.has\('online_vanzare'\)\)/.test(src)&&/if\(p\.brandOwn!==undefined&&!PROD_COLS_MISSING\.has\('brand_propriu'\)\)/.test(src),true);
-eq('#807: încărcarea produselor le cere și le omite singură dacă migrarea n-a rulat',/img_extra,online_vanzare,brand_propriu(,zona)?'/.test(src)&&/if\(missing\)PROD_COLS_MISSING\.add\(missing\);/.test(src),true);
+eq('#807: încărcarea produselor le cere și le omite singură dacă migrarea n-a rulat',/img_extra,online_vanzare,brand_propriu(,zona)?(,cutie)?'/.test(src)&&/if\(missing\)PROD_COLS_MISSING\.add\(missing\);/.test(src),true);
 eq('#807: readProdFormData le include (deci „modificări nesalvate” le vede)',/onlineSale:peFlagVal\('f-online'\),brandOwn:peFlagVal\('f-brand'\)/.test(src),true);
 {
   const s=src.indexOf('function peFlagVal('),e=src.indexOf('\nlet peHeroT=0;',s);

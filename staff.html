@@ -854,7 +854,9 @@ let pollTimer=null,refreshInFlight=false,refreshQueued=false;
 // expusă, la fel ca restul aplicației, documentat intenționat). Consecvent cu filozofia "fără PIN"
 // originală a paginii Staff — nu adăugăm autentificare reală, doar atribuire pentru prezență/audit.
 const STAFF_NAME_KEY='sm6_staff_name';
-const STAFF_PROD_URL='produse?select=id,name,sku,ean,internal_code,img,images,img_extra,bought,sold,price_buy_ttc,archived,category,zona&order=id.asc';   // #469: + categoria și zona
+const STAFF_PROD_URL='produse?select=id,name,sku,ean,internal_code,img,images,img_extra,bought,sold,price_buy_ttc,archived,category,zona,cutie&order=id.asc';   // #469: + categoria și zona · #471: + cutia de sezon
+// Fără SQL-ul pentru cutii (produse.cutie) → aceeași listă, fără cutie.
+async function staffProdsGet(){try{return await sb('GET',STAFF_PROD_URL);}catch(e){if(/cutie/.test(String(e.message||e)))return sb('GET',STAFF_PROD_URL.replace(',cutie',''));throw e;}}
 let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
@@ -868,6 +870,7 @@ async function openScannerQR(){
   catch(e){const b=document.getElementById('scanner-qr-img');if(b)b.textContent='QR indisponibil — deschide linkul de mai jos pe telefon';}
 }
 const STAFF_UPDATES=[
+  {n:471,date:'01.01.2027',text:'🎄 Marfa de Crăciun stă acum în cutii numerotate (S1, S2…). Pe cardul unei comenzi cu produs de sezon scrie direct cutia: „🎄 Din arhiva de sezon — cutia S3”, ca să nu mai cauți prin toate cutiile.'},
   {n:470,date:'01.01.2027',text:'📅 Sus apare zona de numărat azi (ex. „Azi de numărat: zona C · Casă, baie, bar”). Fiecare zonă se numără o dată pe lună, câte una pe zi, din 📱 Scanner → Inventar; după ce e făcută, bannerul devine verde.'},
   {n:469,date:'01.01.2027',text:'📍 Pe fiecare produs din comandă apare acum zona din depozit unde stă (ex. „📍 Zona A · Jucării”), ca să știi direct unde să cauți. Zona vine din Admin (Zone & etichete) sau din categoria produsului; se schimbă și când muți produsul cu Scannerul.'},
   {n:468,date:'01.01.2027',text:'📱 Buton nou „Scanner” sus, lângă Reîncarcă: arată codul QR al aplicației de telefon pentru inventar. Scanezi codul cu telefonul, se deschide Scannerul (îl poți pune pe ecranul principal, ca aplicație). Cu el se face inventarul pe zone: scanezi etichetele QR de pe produse, aplicația numără singură bucățile și arată diferențele față de stoc.'},
@@ -1540,8 +1543,8 @@ function lineInfoHtml(l,showCheck){
   return`<div class="line-info">
     <div class="line-nm">${esc(l.produs_nume||l.titlu_extern||'Produs necunoscut')}</div>
     <div class="line-meta">${p&&p.internalCode?'Cod intern '+esc(p.internalCode)+' · ':''}${p&&p.sku?'SKU '+esc(p.sku):''}</div>
-    ${p&&!p.archived&&zoneOfProduct(p)?`<div class="line-zone" title="Zona din depozit unde stă produsul">📍 Zona ${esc(zoneOfProduct(p))} · ${esc(zoneLabel(zoneOfProduct(p)))}</div>`:''}
-    ${p&&p.archived?'<div class="line-season" title="Produs de sezon arhivat în Admin — marfa e pusă deoparte, în zona de sezon">🎄 Din arhiva de sezon — caută-l în zona de sezon</div>':''}
+    ${p&&!p.archived&&zoneOfProduct(p)?`<div class="line-zone" title="Zona din depozit unde stă produsul">📍 Zona ${esc(zoneOfProduct(p))} · ${esc(zoneLabel(zoneOfProduct(p)))}${zoneOfProduct(p)==='S'&&p.cutie?' · cutia '+esc(p.cutie):''}</div>`:''}
+    ${p&&p.archived?`<div class="line-season" title="Produs de sezon arhivat în Admin — marfa e pusă deoparte, în zona de sezon">🎄 Din arhiva de sezon — ${p.cutie?'cutia '+esc(p.cutie):'caută-l în zona de sezon'}</div>`:''}
     ${!p&&l._table==='platforma_comenzi'&&!l.produs_id?'<div class="line-noprod" title="Admin n-a asociat încă un produs din stoc acestei comenzi; denumirea e cea de pe site">🏷 Denumirea de pe site — produs neasociat în Admin</div>':''}
     <div class="line-qty-row">
       <div class="line-qty-box"><div class="line-qty-lbl">Cantitate în comandă</div><div class="line-qty">${l.cantitate} BUC.</div></div>
@@ -3181,7 +3184,7 @@ async function refreshStaffNow(){
   try{
     // Reîncarcă și produsele, nu doar comenzile: o asociere sau un produs adăugat recent în ERP devine
     // disponibil pe Staff imediat, fără refresh de browser și fără cache local intermediar.
-    const prodRows=await sb('GET',STAFF_PROD_URL);
+    const prodRows=await staffProdsGet();
     PRODUSE=prodRows.map(p=>({...p,internalCode:p.internal_code}));
     // Alt telefon/tabletă poate fi cel care a bifat un curier ca „a venit" — reîncărcăm și asta, nu
     // doar comenzile, ca evidența să rămână la fel pe orice dispozitiv.
@@ -3435,7 +3438,7 @@ async function load(){
   renderStaffNameBadge();loadCycleBanner();
   try{
     const [prodRows,comRows,prepackRows,msgRows,furnizorRows]=await Promise.all([
-      sb('GET',STAFF_PROD_URL),
+      staffProdsGet(),
       sbComenzi(staffComenziUrl()),
       sb('GET','pre_impachetate?select=*&folosit_la=is.null&order=created_at.asc').catch(e=>{console.warn('pre_impachetate indisponibil:',e);return[];}),
       sb('GET','staff_mesaje?select=*&rezolvat=is.false&order=created_at.asc').catch(e=>{console.warn('staff_mesaje indisponibil:',e);return[];}),
