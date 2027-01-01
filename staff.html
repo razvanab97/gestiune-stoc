@@ -41,6 +41,7 @@ button{cursor:pointer}
 .order-count{font-size:17px;color:var(--t3);font-weight:700;white-space:nowrap}
 .update-btn{border:1px solid var(--b2);background:var(--surf);color:var(--t2);border-radius:999px;padding:4px 9px;font-size:13px;font-weight:800;white-space:nowrap}.update-btn.new{border-color:var(--acc);background:var(--acc-light);color:var(--acc)}
 .refresh-btn{position:relative;border:1px solid var(--b2);background:var(--surf);color:var(--t2);border-radius:999px;padding:6px 10px;font-size:14px;font-weight:800;white-space:nowrap}.refresh-btn:active{background:var(--acc-light);border-color:var(--acc);color:var(--acc)}.refresh-btn:disabled{opacity:.55;cursor:wait}
+@media(max-width:600px){#staff-scanner-btn .scan-lbl{display:none}}
 /* „📤 Trimite în Staff" din admin — vezi checkPushSignal/STAFF_PUSH_KEY. Bulină pulsatorie, NU un
    refresh automat — omul alege când apasă „↻ Reîncarcă"; indiciul dispare atunci, nu singur. */
 .refresh-ping{display:none;position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:var(--or)}
@@ -421,9 +422,10 @@ html.staff-laptop .line-stock{font-size:21.5px}
 <div class="wrap">
   <div class="hdr">
     <div class="hdr-title"><h1>📦 Comenzi de împachetat</h1><span class="order-count" id="progress-txt">Se încarcă…</span><button type="button" class="update-btn" id="staff-update-btn" onclick="openUpdatesSheet()"></button></div>
-    <div style="display:flex;align-items:center;gap:10px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <button type="button" class="refresh-btn urgent-btn" id="staff-urgent-btn" onclick="openUrgentSheet()" title="Marchează o comandă URGENTĂ după AWB">🚨 Urgent</button>
       <button type="button" class="refresh-btn" id="staff-newqueue-btn" onclick="newQueueNow()" title="Pornește coada nouă: împachetatele dispar din listă, cele neîmpachetate trec în „În așteptare">↺ Coadă nouă</button>
+      <button type="button" class="refresh-btn" id="staff-scanner-btn" onclick="openScannerQR()" title="Aplicația de telefon pentru inventar cu etichete QR">📱<span class="scan-lbl"> Scanner</span></button>
       <button type="button" class="refresh-btn" id="staff-refresh-btn" onclick="refreshStaffNow()">↻ Reîncarcă<span class="refresh-ping" id="refresh-ping"></span></button>
       <button type="button" class="staff-name-badge" id="staff-name-badge" onclick="editStaffName()"></button>
       <span class="sync-dot" id="sync-dot"></span>
@@ -852,7 +854,17 @@ const STAFF_NAME_KEY='sm6_staff_name';
 let staffName='';
 try{staffName=localStorage.getItem(STAFF_NAME_KEY)||'';}catch(e){}
 const STAFF_UPDATE_KEY='sm6_staff_seen_update';
+// #468: 📱 Scanner — QR spre /scanner (aplicația de telefon pentru inventar pe zone, etichete QR pe bucată).
+async function ensureQRLib(){if(window.QRCode)return window.QRCode;await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=res;s.onerror=()=>rej(new Error('QR indisponibil'));document.head.appendChild(s);});return window.QRCode;}
+async function openScannerQR(){
+  const url=location.origin+'/scanner';let ov=document.getElementById('scanner-qr-ov');
+  if(!ov){ov=document.createElement('div');ov.id='scanner-qr-ov';ov.style.cssText='position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px';ov.onclick=e=>{if(e.target===ov)ov.remove();};document.body.appendChild(ov);}
+  ov.innerHTML=`<div style="position:relative;background:#fff;border-radius:18px;padding:22px 24px;max-width:400px;width:100%;text-align:center"><button onclick="document.getElementById('scanner-qr-ov').remove()" style="position:absolute;top:6px;right:12px;border:0;background:none;font-size:30px;color:#70727D">×</button><div style="font-size:26px;font-weight:800">📱 Scanner</div><div style="font-size:17px;color:#70727D;margin:6px 0 12px">Scanează codul cu camera telefonului, apoi „Adaugă pe ecranul principal”.</div><div id="scanner-qr-img" style="width:240px;height:240px;margin:0 auto;display:grid;place-items:center;color:#70727D">se generează…</div><div style="font-family:var(--mono);font-size:15px;margin-top:8px;word-break:break-all">${esc(url)}</div></div>`;
+  try{const QR=await ensureQRLib(),box=document.getElementById('scanner-qr-img');box.textContent='';new QR(box,{text:url,width:240,height:240,correctLevel:QR.CorrectLevel.M});}
+  catch(e){const b=document.getElementById('scanner-qr-img');if(b)b.textContent='QR indisponibil — deschide linkul de mai jos pe telefon';}
+}
 const STAFF_UPDATES=[
+  {n:468,date:'01.01.2027',text:'📱 Buton nou „Scanner” sus, lângă Reîncarcă: arată codul QR al aplicației de telefon pentru inventar. Scanezi codul cu telefonul, se deschide Scannerul (îl poți pune pe ecranul principal, ca aplicație). Cu el se face inventarul pe zone: scanezi etichetele QR de pe produse, aplicația numără singură bucățile și arată diferențele față de stoc.'},
   {n:467,date:'31.12.2026',text:'🎄 Produsele de sezon arhivate în Admin (ex. Crăciun) apar pe card cu eticheta verde „Din arhiva de sezon”, ca să știi că marfa e pusă deoparte. „Stoc ERP” de pe card (și „Stoc disponibil acum” la comenzile blocate) scade deja bucățile din comenzile împachetate, care se scad din ERP abia la o oră după împachetare — ca să nu vezi stoc care nu mai e pe raft.'},
   {n:466,date:'31.12.2026',text:'📦 Numărătoarea de stoc (Verificare stoc / Raport stoc) ține cont acum de comenzile deja împachetate, dar încă nescăzute din stoc: dacă pe raft sunt 3 și o comandă de 1 buc. tocmai a fost împachetată, stocul se pune 3 + 1, iar după scăderea automată ajunge corect la 3. Înainte, bucata se scădea de două ori.'},
   {n:465,date:'28.12.2026',text:'💻 Pe laptop / PC, poza produsului și textul de lângă ea (numele, codurile, cantitatea în comandă și stocul ERP) sunt încă 20% mai mari. Pe ecranele de laptop mai scunde (sub 900 px înălțime, ex. 1280×800) mărirea totală e mai mică, cât încape, iar poza nu mai crește — altfel caseta AWB se strivea și butoanele ieșeau din ecran.'},
