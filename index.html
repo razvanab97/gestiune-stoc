@@ -665,6 +665,7 @@ tr:hover td{background:var(--surf2)}
 #inv-table .p-sku{font-size:20px}
 #inv-table .p-flow{font-size:23px;text-align:center}
 #inv-table .p-stoc{font-size:34px;font-weight:800;text-align:center}
+#inv-table .p-stoc .inv-pk{font-size:10px;font-weight:700;line-height:1.15;color:var(--or);margin-top:2px;white-space:normal;font-family:var(--font)}
 #inv-table .p-cost{font-size:23px;text-align:center}
 #inv-table .p-direct{font-size:27px;font-weight:700;color:var(--t1);text-align:center}
 #inv-table .p-plat{font-size:24px;font-weight:500;text-align:center}
@@ -6551,6 +6552,7 @@ if(/^((?!chrome|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent))do
 
 // ── UPDATES WIDGET (istoric modificări cod, cel mai recent = numărul cel mai mare) ──
 const UPDATES=[
+  {n:901,date:'2027-01-01',text:'Inventar: stocul arată ce e FIZIC în depozit. O comandă împachetată în Staff scade stocul automat abia după ~60 de minute; până atunci, în coloana Stoc numărul afișat e deja fără ea, iar dedesubt scrie „📦 −N împachetat” (ținând mouse-ul pe el vezi stocul din bază). Culoarea și eticheta (În stoc / Scăzut / Epuizat) se calculează tot pe stocul fizic. Doar afișare — nu schimbă nimic în bază.'},
   {n:900,date:'2026-12-31',text:'Comenzi împachetate fără produs + „produs principal sau doar pentru comanda asta”, decis direct. (1) În Comenzi Platforme apare o bandă roșie „📦 Comenzi împachetate fără produs” cu comenzile care au plecat din depozit (AWB, finalizate în Staff), dar n-au produs asociat: cauți produsul, confirmi, iar stocul lui scade imediat. (2) Când alegi un produs pe o comandă eMAG/Trendyol al cărei anunț n-are încă asociere, aplicația întreabă: e produsul PRINCIPAL al anunțului (se salvează asocierea, comenzile viitoare vin direct pe el) sau doar pentru comanda asta (înlocuitor — data viitoare te întreabă din nou)? Aceeași alegere și când anunțul e asociat cu alt produs.'},
   {n:899,date:'2026-12-31',text:'Produse de sezon arhivate (ex. Crăciun), decis direct: rămân la vânzare pe eMAG și Trendyol. O comandă pe un produs arhivat se include normal în Comenzi Platforme și scade din stocul lui arhivat (la 60 de minute după împachetare); eticheta e acum „🎄 arhivă sezon”, nu mai cere dezarhivarea. Staff vede pe card „Din arhiva de sezon”, iar „Stoc ERP” scade deja comenzile împachetate care încă nu s-au scăzut (Staff #467). Produsele arhivate nu apar în „de comandat”.'},
   {n:898,date:'2026-12-31',text:'Stocul se scade singur la 60 de minute după împachetare, cerut direct („cum facem cu Aplică import, mi se pare că nu mai funcționează cum trebuie”): o funcție nouă în baza de date (SQL dat în chat, de rulat o dată) scade, la fiecare 10 minute, stocul comenzilor împachetate în Staff de cel puțin o oră — o singură dată, calculat direct în bază, cu mișcare în 🔔 și rând în Jurnal. „Aplică import” folosește aceeași funcție și rămâne doar plasă de siguranță. Reparat și motivul pentru care cifrele „fugeau”: scăderea din Admin scria stocul din copia din memorie și putea șterge o numărătoare făcută între timp în Staff; iar numărătoarea din Staff nu ținea cont de comenzile deja împachetate (Staff #466).'},
@@ -11454,6 +11456,28 @@ function stockClampSold(p){const b=Math.max(0,parseQtyVal(p.bought));if(parseQty
 function qty(p){return Math.max(0,parseQtyVal(p.bought)-parseQtyVal(p.sold));}
 function tqp(p){return parseQtyVal(TS[p.id]);}
 function st(p){const q=qty(p);if(q<=0)return'out';if(p.minQty>0&&q<=p.minQty)return'low';return'ok';}
+// #901: Inventar arată stocul FIZIC = stocul din bază minus comenzile deja împachetate (plecate din depozit),
+// al căror stoc se scade automat abia la ~60 min după împachetare (cron stoc-impachetate-60min). Doar afișare:
+// qty(p) rămâne stocul din bază (Restanțele/Simularea numără deja liniile neaplicate ca „cerut”).
+let INV_PACKED={map:{},at:0,busy:false};
+function invPackedMap(rows){const m={};(rows||[]).forEach(r=>{if(!r||r.produs_id==null)return;const q=Number(r.cantitate)||0;if(q>0)m[String(r.produs_id)]=(m[String(r.produs_id)]||0)+q;});return m;}
+function invPackedQty(pid){return INV_PACKED.map[String(pid)]||0;}
+async function invLoadPacked(force){
+  if(!sbReady||INV_PACKED.busy)return false;
+  if(!force&&Date.now()-INV_PACKED.at<60000)return false;
+  INV_PACKED.busy=true;INV_PACKED.at=Date.now();
+  try{
+    const rows=await dbGet('platforma_comenzi?impachetat=eq.true&staff_finalizat_at=not.is.null&efecte_aplicate=eq.false&anulata=eq.false&produs_id=not.is.null&select=produs_id,cantitate&limit=1000');
+    const m=invPackedMap(rows),ch=JSON.stringify(m)!==JSON.stringify(INV_PACKED.map);INV_PACKED.map=m;return ch;
+  }catch(e){console.warn('Inventar — comenzi împachetate nescăzute, citire eșuată:',e);return false;}
+  finally{INV_PACKED.busy=false;}
+}
+function invStockStatus(p,q){if(q<=0)return'out';if(p.minQty>0&&q<=p.minQty)return'low';return'ok';}
+function invStockCellHtml(p,q2){
+  const pk=invPackedQty(p.id);if(!(pk>0))return fmtQty(q2);
+  const av=q2-pk,t=`Stoc în bază ${fmtQty(q2)} · ${fmtQty(pk)} buc. deja împachetate (plecate din depozit), se scad automat la ~60 min după împachetare`;
+  return`<span title="${esc(t)}">${fmtQty(av)}</span><div class="inv-pk" title="${esc(t)}">📦 −${fmtQty(pk)}<br>împachetat</div>`;
+}
 function fv(id){return parseFloat(document.getElementById(id)?.value)||0;}
 function fmtBr(n){return(n>=0?'+':'')+n.toFixed(2)+' RON';}
 
@@ -11654,6 +11678,7 @@ loadPcomImportState().finally(()=>{pcomApplyImportUiMode();refreshPcomAvailableO
     // Marcajele „comandă lucrată" (verde) din bază — în fundal; re-randăm Comenzi Platforme doar dacă e deschisă.
     loadWorkedOrdersFromDb().then(ok=>{if(ok&&document.getElementById('page-pcom')?.classList.contains('on')&&!pcomApplyInFlight)renderPcomImportPreview();});
     startLiveSync();
+    setTimeout(()=>invLoadPacked(true).then(ch=>{if(ch&&document.getElementById('page-stoc')?.classList.contains('on'))renderTable();}),1500);   // #901
     // Fire-and-forget — nu blochează restul încărcării paginii pentru o verificare de fundal. Verificarea
     // unică de-aici acoperă cazul „tocmai am deschis pagina, a doua zi, după ce pragul a trecut" —
     // startAutoApplyWatcher (mai jos) acoperă celălalt caz, „pagina rămâne deschisă peste prag", fără
@@ -11735,6 +11760,7 @@ async function liveRefreshProducts(){
       if(activeId==='stoc'){renderTable();invTableStale=false;}else invTableStale=true;
       renderToday();
     }
+    if(activeId==='stoc'&&await invLoadPacked()&&!prodChanged)renderTable();   // #901: max. 1 citire/min, doar cu Inventarul deschis
     if(activeId==='dashboard'){
       if(!syncMapsLoaded)await loadSyncMappings();
       // Graficul „Situația stocului" reconstituie zilele trecute din OI (intrări) — o intrare făcută de
@@ -12213,6 +12239,7 @@ function goPage(id,btn){
   history.replaceState(null,'','#'+id);
   closeSidebarDrawer();
   if(id==='stoc'&&invTableStale){invTableStale=false;setTimeout(()=>renderTable(),0);}
+  if(id==='stoc')invLoadPacked().then(ch=>{if(ch&&document.getElementById('page-stoc')?.classList.contains('on'))renderTable();});   // #901
   if(id==='dashboard'){
     const tryD=async(n)=>{
       if(P.length>0){
@@ -22383,7 +22410,7 @@ function renderTable(){
   const tb=document.getElementById('tbody');
   if(!list.length){tb.innerHTML=`<tr><td colspan="16" class="empty-row">Niciun produs</td></tr>`;const all=document.getElementById('chk-all');if(all){all.checked=false;all.indeterminate=false;}updateBulkBtns();return;}
   tb.smoothHTML=list.map(p=>{
-    const s2=st(p),q2=qty(p);
+    const q2=qty(p),s2=invStockStatus(p,q2-invPackedQty(p.id));
     const bdg=s2==='ok'?`<span class="bdg bdg-ok">În stoc</span>`:s2==='low'?`<span class="bdg bdg-low">Scăzut</span>`:`<span class="bdg bdg-out">Epuizat</span>`;
     const catB=p.category?`<span class="bdg bdg-cat" title="${esc(p.category)}">${esc(p.category)}</span>`:'—';
     const th=productImageTag(p,'p-th click-edit',`onclick="openModal(${p.id})" title="Editează produs" onerror="this.src=PRODUCT_IMAGE_PLACEHOLDER"`);
@@ -22397,7 +22424,7 @@ function renderTable(){
       <td class="p-flow" style="font-family:var(--mono);color:var(--bl)">${fmtQty(p.bought)}</td>
       <td class="p-flow" style="font-family:var(--mono);color:${(p.incomingQty||0)>0?'var(--or)':'var(--t3)'}">${(p.incomingQty||0)>0?fmtQty(p.incomingQty):'—'}</td>
       <td class="p-flow" style="font-family:var(--mono);color:var(--gr)">${fmtQty(p.sold)}</td>
-      <td class="p-stoc" style="font-family:var(--mono);color:${stocColor}">${fmtQty(q2)}</td>
+      <td class="p-stoc" style="font-family:var(--mono);color:${stocColor}">${invStockCellHtml(p,q2)}</td>
       <td class="p-cost" style="font-family:var(--mono);color:var(--t3)">${p.priceBuyTTC>0?p.priceBuyTTC.toFixed(2):'—'}${p.tvaAcq>0?' <span style="color:var(--bl)">·21%</span>':''}${priceDeltaHtml(p.priceBuyPrevTTC,p.priceBuyTTC)}</td>
       <td class="p-direct" style="font-family:var(--mono)">${p.priceSell>0?p.priceSell.toFixed(2):'—'}</td>
       <td class="p-plat" style="font-family:var(--mono);color:var(--gr)">${p.priceEmag>0?p.priceEmag.toFixed(2):'—'}</td>
